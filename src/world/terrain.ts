@@ -132,13 +132,20 @@ export class Terrain {
           float exposed = smoothstep(0.42, 0.62, n1.r + (mk.g - 0.5) * 0.5);
           mat2 wr = mat2(0.86, 0.51, -0.51, 0.86); vec2 wp = wr * P.xz;
           vec2 dW = vec2(0.0), dS = vec2(0.0);
-          if (w2 > 0.0) { dW = (texture2D(tWind, wp / 19.0).xy - 0.5) * w2 * (0.22 + 0.75 * exposed); dS = (texture2D(tSnow, P.xz / 7.3).xy - 0.5) * w2 * 0.38; }
-          if (w3 > 0.0) dW += (texture2D(tWind, wp / 83.0).xy - 0.5) * w3 * (0.20 + 0.50 * exposed);
+          if (w2 > 0.0) { dW = (texture2D(tWind, wp / 19.0).xy - 0.5) * w2 * (0.45 + 1.05 * exposed); dS = (texture2D(tSnow, P.xz / 7.3).xy - 0.5) * w2 * 0.62; }
+          if (w3 > 0.0) dW += (texture2D(tWind, wp / 83.0).xy - 0.5) * w3 * (0.42 + 0.75 * exposed);
           dW = dW * wr;
           #if DETAIL > 0
-            if (w1 > 0.0) dS += (texture2D(tSnow, P.xz / 1.35).xy - 0.5) * w1 * 0.75;
+            if (w1 > 0.0) dS += (texture2D(tSnow, P.xz / 1.35).xy - 0.5) * w1 * 1.05;
           #endif
           vec2 d2 = (dW + dS) * (1.0 - gRock);
+          // --- yesterday's riders: pairs of soft S-turn grooves wandering down the bowl
+          float w4 = (1.0 - smoothstep(60.0, 210.0, gDist)) * inside * (1.0 - gRock); float oldTrk = 0.0;
+          if (w4 > 0.0) for (int i = 0; i < 2; i++) { float fi = float(i), lane = P.x / (23.0 + fi * 15.0) + 0.5 + fi * 0.31 + 0.55 * sin(P.z / (170.0 + fi * 60.0)), id = floor(lane), rnd = fract(sin(id * 91.7 + fi * 37.0) * 4375.5), per = 7.0 + rnd * 9.0;
+            float amp = 1.3 + 2.6 * rnd, xo = (fract(lane) - 0.5) * (23.0 + fi * 15.0) - amp * sin(P.z / per + rnd * 40.0), dx = amp / per * cos(P.z / per + rnd * 40.0);
+            float on = step(0.25, rnd) * smoothstep(0.35, 0.6, texture2D(uNoise, vec2(id * 0.17 + fi * 0.4, P.z / 900.0)).r); float fw = max(fwidth(xo), 0.02), wd = 0.17 + fw; float g = xo / wd, prof = exp(-g * g) * (0.19 / wd) * on * w4;
+            dS += vec2(1.0, -dx) * g * prof * 2.3; oldTrk = max(oldTrk, prof); }
+          d2 = (dW + dS) * (1.0 - gRock);
           // --- tracks pressed into the snow
           gPack = 0.0; vec2 tr = abs(P.xz - uTrack.xy) / uTrack.z;
           if (max(tr.x, tr.y) < 0.47) {
@@ -170,7 +177,7 @@ export class Terrain {
           }
           gN = normalize(mix(normalize(N + vec3(d2.x, 0.0, d2.y)), rockN, gRock));
           vec3 snowCol = mix(vec3(0.90, 0.925, 0.955), vec3(0.955, 0.955, 0.95), n2.r) * (0.965 + 0.07 * (n3.g - 0.5));
-          snowCol = mix(snowCol, vec3(0.80, 0.865, 0.94), gPack * 0.35);
+          snowCol = mix(snowCol, vec3(0.80, 0.865, 0.94), max(gPack * 0.35, oldTrk * 0.22)); snowCol *= 1.0 - 0.10 * w2 * smoothstep(0.0, 0.5, length(dW + dS));
           diffuseColor.rgb = mix(snowCol, rockCol, gRock);`)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(mix(0.78, 0.55, exposed * 0.6), 0.86, gRock);')
         .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize((viewMatrix * vec4(gN, 0.0)).xyz); vec3 nonPerturbedNormal = normal;')
@@ -178,17 +185,21 @@ export class Terrain {
         .replace('#include <aomap_fragment>', /* glsl */`
           reflectedLight.indirectDiffuse *= gAO; reflectedLight.indirectSpecular *= gAO * 0.5;
           float snowy = 1.0 - gRock;
+          // spindrift: thin sheets of loose powder streaming low across the slope, brightest toward the sun
+          float drift = 0.0; if (gDist < 520.0) { vec2 sp = wr * P.xz, mv = vec2(uTime * 0.115, uTime * 0.012); float a = texture2D(uNoise, sp * vec2(0.011, 0.060) - mv).r, b = texture2D(uNoise, sp * vec2(0.031, 0.140) - mv * 2.3).g;
+            drift = smoothstep(0.50, 0.80, a * 0.62 + b * 0.38 + (exposed - 0.5) * 0.16) * smoothstep(3.0, 14.0, gDist) * (1.0 - smoothstep(300.0, 520.0, gDist)) * smoothstep(0.9, 0.35, abs(dot(gN, normalize(uCam - vAirPos)))); }
           vec3 V = normalize(uCam - vAirPos); float ndl = dot(gN, uSunDir);
           // light bleeds through snow past the terminator, arriving bluer
           float wrap = smoothstep(-0.32, 0.5, ndl) * 0.5 - max(ndl, 0.0) * 0.5;
-          reflectedLight.directDiffuse += gSunLit * RECIPROCAL_PI * max(wrap, 0.0) * vec3(0.42, 0.52, 0.66) * snowy;
+          reflectedLight.directDiffuse += gSunLit * RECIPROCAL_PI * max(wrap, 0.0) * vec3(0.24, 0.33, 0.46) * snowy;
           float back = pow(max(dot(-V, uSunDir), 0.0), 4.0) * pow(1.0 - max(dot(gN, V), 0.0), 2.0);
           reflectedLight.directSpecular += gSunLit * back * 0.16 * snowy;
           // crystal glints: one random facet per grain, grain size follows distance so they never shimmer into noise
           if (gDist < 130.0) { float grain = 0.011 * exp2(floor(log2(max(gDist / 3.2, 1.0)))); vec2 gc = P.xz / grain; vec3 rnd = h33(vec3(floor(gc), grain * 9173.0));
           vec3 facet = normalize(gN + (rnd - 0.5) * 1.5); vec3 hv = normalize(V + uSunDir);
           float spark = smoothstep(0.9965, 0.9998, dot(facet, hv)) * smoothstep(0.5, 0.1, length(fract(gc) - 0.5)) * step(0.62, rnd.z);
-          reflectedLight.directSpecular += gSunLit * spark * 5.5 * snowy * (1.0 - smoothstep(40.0, 130.0, gDist)); }`);
+          reflectedLight.directSpecular += gSunLit * spark * 5.5 * snowy * (1.0 - smoothstep(40.0, 130.0, gDist)); }
+          { vec3 air = gSunLit * (0.10 + 0.16 * pow(max(dot(-V, uSunDir), 0.0), 3.0)) + mix(uHorizon, uZenith, 0.35) * 0.55; float k = drift * 0.38; reflectedLight.directDiffuse *= 1.0 - k; reflectedLight.indirectDiffuse = mix(reflectedLight.indirectDiffuse, air, k); }`);
     }, 'terrain' + q.detail, q.tier !== 'ultra');
   }
 }

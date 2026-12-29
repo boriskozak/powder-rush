@@ -120,7 +120,7 @@ export class Forest {
         .replace('#include <map_fragment>', `
           vec4 tx = texture2D(map, vMapUv);
           if (vTint.g > 0.5) diffuseColor = vec4(mix(vec3(0.085, 0.06, 0.045), vec3(0.15, 0.115, 0.09), fract(sin(floor(vMapUv.x * 24.0) * 91.7 + floor(vMapUv.y * 5.0)) * 43.3)), 1.0);
-          else diffuseColor = vec4(tx.rgb * mix(0.55, 1.05, vTint.r), tx.a);`)
+          else { float lay = smoothstep(0.50, 0.86, vTint.r + (fract(sin(dot(floor(vMapUv * 26.0), vec2(12.98, 78.2))) * 437.5) - 0.5) * 0.45) * smoothstep(0.25, 0.75, vWN.y); diffuseColor = vec4(mix(tx.rgb * mix(0.55, 1.05, vTint.r), vec3(0.84, 0.88, 0.93), lay * 0.62), tx.a); }`)
         .replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0'))
         .replace('#include <aomap_fragment>', `reflectedLight.indirectDiffuse *= mix(0.35, 1.0, vTint.r); reflectedLight.directDiffuse *= mix(0.55, 1.0, vTint.r);
           float through = pow(max(dot(normalize(vAirPos - uCam), uSunDir), 0.0), 3.0) * vTint.r * (1.0 - vTint.g);
@@ -147,7 +147,7 @@ export class Forest {
     const mk = (nrm: number) => new THREE.ShaderMaterial({
       uniforms: { map: { value: this.branch } }, side: THREE.DoubleSide, vertexShader: 'attribute vec3 tint; varying vec2 vUv; varying vec3 vT, vN; void main(){ vUv = uv; vT = tint; vN = normal; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: `uniform sampler2D map; varying vec2 vUv; varying vec3 vT, vN; void main(){ vec4 t = texture2D(map, vUv); if (vT.g > 0.5) t = vec4(0.11, 0.085, 0.065, 1.0); if (t.a < 0.4) discard;
-        ${nrm ? 'gl_FragColor = vec4(normalize(vN) * 0.5 + 0.5, 1.0);' : 'gl_FragColor = vec4(sqrt(t.rgb * mix(0.42, 1.05, vT.r)), 1.0);'} }`,
+        ${nrm ? 'gl_FragColor = vec4(normalize(vN) * 0.5 + 0.5, 1.0);' : 'gl_FragColor = vec4(sqrt(vT.g > 0.5 ? t.rgb : mix(t.rgb * mix(0.42, 1.05, vT.r), vec3(0.84, 0.88, 0.93), 0.55 * smoothstep(0.50, 0.86, vT.r + (fract(sin(dot(floor(vUv * 26.0), vec2(12.98, 78.2))) * 437.5) - 0.5) * 0.45) * smoothstep(0.25, 0.75, vN.y))), 1.0);'} }`,
     });
     const scene = new THREE.Scene(), mesh = new THREE.Mesh(this.geos[0], mk(0)), cam = new THREE.OrthographicCamera(-HALF_W, HALF_W, HALF_H, -HALF_H, 1, 60), r = this.renderer;
     scene.add(mesh); const c0 = r.getClearColor(new THREE.Color()).clone(), a0 = r.getClearAlpha(), auto = r.autoClear; r.autoClear = false;

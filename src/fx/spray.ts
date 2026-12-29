@@ -5,6 +5,8 @@ import { ATMOS_GLSL, U } from '../render/atmosphere';
 export class Spray {
   readonly mesh: THREE.Mesh; private n: number; private i = 0; private lo = 1e9; private hi = -1; private wrapped = false;
   private A: THREE.InstancedBufferAttribute; private B: THREE.InstancedBufferAttribute; private clock = { value: 0 };
+  /** Camera-to-rider distance: puffs that drift in between thin out so they never hide you. */
+  readonly clear = { value: 4 };
   constructor(n: number) {
     this.n = n; const g = new THREE.InstancedBufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
@@ -13,9 +15,9 @@ export class Spray {
     // Ranges stay queued until the GPU has them, so skipped draws lose nothing.
     this.B.onUpload(() => { this.lo = 1e9; this.hi = -1; this.wrapped = false; });
     this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
-      uniforms: { ...U, uClock: this.clock }, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+      uniforms: { ...U, uClock: this.clock, uClear2: this.clear }, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
       vertexShader: /* glsl */`
-        attribute vec4 a, b; uniform float uClock; varying vec2 vUv, vQ; varying float vA, vS; varying vec3 vP;
+        attribute vec4 a, b; uniform float uClock, uClear2; varying vec2 vUv, vQ; varying float vA, vS; varying vec3 vP;
         void main(){
           float age = uClock - a.w, kind = floor(b.w), life = fract(b.w) * 4.0; float t = age / life; vUv = position.xy;
           if (t < 0.0 || t > 1.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
@@ -24,7 +26,7 @@ export class Spray {
           float seed = fract(a.x * 7.13 + a.z * 3.71 + a.w * 11.0);
           float size = kind > 0.5 ? mix(0.16, 1.25 + seed * 1.0, sqrt(t)) : mix(0.022, 0.012, t) * (0.6 + seed);
           vA = (kind > 0.5 ? 0.36 * (1.0 - t) * (1.0 - t) * smoothstep(0.0, 0.08, t) : 0.95 * (1.0 - t * t)); vS = kind + seed * 0.5;
-          vec4 mv = viewMatrix * vec4(vP, 1.0); float d = -mv.z; vA *= smoothstep(0.4, 1.8, d);
+          vec4 mv = viewMatrix * vec4(vP, 1.0); float d = -mv.z; vA *= smoothstep(0.4, 1.8, d); if (kind > 0.5) vA *= mix(0.16, 1.0, smoothstep(uClear2 * 0.80, uClear2 * 1.08, d));
           float c = cos(seed * 6.28 + age), s = sin(seed * 6.28 + age); vQ = mat2(c, -s, s, c) * position.xy; mv.xy += vQ * size; gl_Position = projectionMatrix * mv;
         }`,
       fragmentShader: /* glsl */`

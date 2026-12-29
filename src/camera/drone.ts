@@ -36,12 +36,12 @@ export class Drone {
       if (route) { const d = route.dir(s + 10 + sp * .7); if (d.dot(travel) > .2) travel.lerp(d, .30).normalize(); }
       this.head.lerp(travel, 1 - Math.exp(-(r.grounded ? 3.1 : 1.6) * dt)).normalize();
       this.boom = damp(this.boom, r.grounded ? 0 : Math.min(1, r.airTime * 1.2), r.grounded ? 1.8 : 3, dt);
-      const near = this.view === 1, fit = .62 + .27 * this.tall, back = fit * ((near ? 3.3 : 4.5) + k * (near ? .7 : .9) + tall * .9) + this.boom * 1.8 * (1 - this.cine), high = fit * ((near ? 1.5 : 2.3) + k * .55 + tall * .5) + this.boom * .8;
+      const near = this.view === 1, fit = .62 + .27 * this.tall, back = fit * ((near ? 2.9 : 3.7) + k * (near ? .7 : .9) + tall * .9) + this.boom * 1.8 * (1 - this.cine), high = fit * ((near ? 1.35 : 1.95) + k * .55 + tall * .5) + this.boom * .8;
       // a Supermove earns its own shot: the drone swings out to the side and holds you in frame
       if (r.super && this.cine < .02) this.side = r.super.spins || Math.random() < .5 ? -1 : 1; this.cine = damp(this.cine, r.super ? 1 : 0, r.super ? 2.6 : 1.7, dt); const swing = this.cine * 1.05 * this.side, hx = this.head.x * Math.cos(swing) + this.head.z * Math.sin(swing), hz = this.head.z * Math.cos(swing) - this.head.x * Math.sin(swing), arm = V(hx, 0, hz);
       const n = r.normal, slope = -(n.x * this.head.x + n.z * this.head.z) / n.y; // drop per metre ahead
       P.copy(r.pos).addScaledVector(arm, -lerp(back, 2.1 + this.tall * 1.7 + tall * .8, this.cine)).add(V(0, high * (1 - this.cine * .7) - slope * back * .72 * (1 - this.cine), 0)); L.copy(r.pos).addScaledVector(this.head, 7.5 + k * 5).add(V(0, .95 + slope * (7.5 + k * 5) * .82 + (near ? .3 : 0), 0)); L.lerp(V(r.pos.x, r.pos.y + this.tall * .5, r.pos.z), .96 * (1 - (1 - this.cine) ** 4));
-      P.addScaledVector(this.drift, 1 / 16); L.addScaledVector(this.drift, 1 / 13); fov = lerp(lerp(54, 71, k * k * .55 + k * .45), 52, this.cine); U.uClear.value = lerp(3, 9, this.cine); this.roll = damp(this.roll, -r.edge * .055 * k, 4, dt);
+      P.addScaledVector(this.drift, 1 / 16); L.addScaledVector(this.drift, 1 / 13); fov = lerp(lerp(52, 65, k * k * .55 + k * .45), 52, this.cine); U.uClear.value = lerp(3, 9, this.cine); this.roll = damp(this.roll, -r.edge * .055 * k, 4, dt);
     } else { const a = this.t * .30 + 2.5 + Math.atan2(r.vel.x, r.vel.z); P.copy(r.pos).add(V(Math.sin(a) * 6.2, 1.9 + Math.sin(this.t * .2) * .5, Math.cos(a) * 6.2)); L.copy(r.pos).add(V(0, this.cam.aspect < 1 ? .1 : this.tall * .62, 0)); fov = 48 - (1.42 - this.tall) * 12; }
     if (this.shot !== 'chase') this.roll = damp(this.roll, 0, 3, dt);
 

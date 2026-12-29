@@ -92,7 +92,7 @@ def build(name,R):
         P=V+N*st; d=np.min([evalp(FN[o],P) for o in OCC],0); ao-=np.clip(st-d,0,st)/st*.22
     cav=np.clip(.5+evalp(f,V+N*.007)*0+(evalp(f,V+N*.008)-.008)*60,0,1)
     I,W=skin(V,bones,R)
-    extra=R['paint'](name,V,N) if 'paint' in R else np.ones((len(V),2)); col=np.stack([np.clip(ao,.08,1),cav,extra[:,0],extra[:,1]],1)
+    extra=R['paint'](name,V,N) if 'paint' in R else np.ones((len(V),2)); col=np.stack([np.clip(ao,.08,1),extra[:,2] if extra.shape[1]>2 else cav,extra[:,0],extra[:,1]],1)
     print(f'{name:9s} {len(V)} v {len(F)} t'); return V,N,F,I,W,(col*255).astype(np.uint8),None
 
 def board(R):

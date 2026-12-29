@@ -9,9 +9,9 @@ export interface Mood {
   haze: number; exposure: number; cloud: number; flakes: number; ambient: number;
 }
 export const MOODS: Mood[] = [
-  { name: 'golden', label: 'Golden hour', azimuth: -80, elevation: 21, sun: [1, .74, .47], sunPower: 6.4, zenith: [.085, .25, .70], horizon: [.72, .77, .90], glow: [1.9, 1.02, .50], haze: .72, exposure: .45, cloud: .5, flakes: .35, ambient: 1 },
-  { name: 'bluebird', label: 'Bluebird', azimuth: -72, elevation: 33, sun: [1, .94, .85], sunPower: 5.6, zenith: [.05, .21, .66], horizon: [.58, .82, 1.12], glow: [1.25, 1.15, 1.0], haze: .5, exposure: .43, cloud: .3, flakes: .15, ambient: .95 },
-  { name: 'dusk', label: 'Alpenglow', azimuth: -74, elevation: 11, sun: [1, .47, .33], sunPower: 5.4, zenith: [.075, .125, .40], horizon: [.62, .42, .60], glow: [1.8, .66, .40], haze: .95, exposure: .64, cloud: .7, flakes: .5, ambient: 1.1 },
+  { name: 'golden', label: 'Golden hour', azimuth: -80, elevation: 21, sun: [1, .74, .47], sunPower: 6.4, zenith: [.085, .25, .70], horizon: [.72, .77, .90], glow: [1.9, 1.02, .50], haze: .72, exposure: .375, cloud: .5, flakes: .35, ambient: 1 },
+  { name: 'bluebird', label: 'Bluebird', azimuth: -72, elevation: 33, sun: [1, .94, .85], sunPower: 5.6, zenith: [.05, .21, .66], horizon: [.58, .82, 1.12], glow: [1.25, 1.15, 1.0], haze: .5, exposure: .36, cloud: .3, flakes: .15, ambient: .95 },
+  { name: 'dusk', label: 'Alpenglow', azimuth: -74, elevation: 11, sun: [1, .47, .33], sunPower: 5.4, zenith: [.075, .125, .40], horizon: [.62, .42, .60], glow: [1.8, .66, .40], haze: .95, exposure: .55, cloud: .7, flakes: .5, ambient: 1.1 },
 ];
 
 const v3 = (a: number[]) => new THREE.Vector3(...(a as [number, number, number]));
@@ -23,7 +23,7 @@ export const U = {
   uHaze: { value: 1 }, uTime: { value: 0 }, uInvView: { value: new THREE.Matrix4() }, uCam: { value: new THREE.Vector3() },
   uSunMap: { value: empty as THREE.Texture }, uSunMapVista: { value: empty as THREE.Texture },
   uNear: { value: new THREE.Vector4(0, 0, 0, 90) }, // near-shadow centre xyz, radius
-  uNoise: { value: empty as THREE.Texture }, uCloud: { value: .5 }, uAmb: { value: 1 }, uClear: { value: 3 },
+  uNoise: { value: empty as THREE.Texture }, uCloud: { value: .5 }, uSkyNoise: { value: empty as THREE.Texture }, uAmb: { value: 1 }, uClear: { value: 3 },
 };
 export type AtmosUniforms = typeof U;
 
@@ -64,6 +64,9 @@ float bakedSun(vec3 p){
 }
 `;
 
+/** Soft cloud shadows sliding over the whole range. */
+const CLOUD_GLSL = `uniform sampler2D uSkyNoise; uniform float uCloud; float cloudShade(vec3 p){ vec2 q = p.xz - uSunDir.xz / max(uSunDir.y, 0.15) * (p.y - 700.0); float n = texture2D(uSkyNoise, q / 5200.0 + uTime * vec2(0.0016, 0.0007)).r * 0.65 + texture2D(uSkyNoise, q / 1900.0 + uTime * vec2(0.0030, 0.0011)).g * 0.35; return 1.0 - 0.62 * smoothstep(0.60 - uCloud * 0.10, 0.80 - uCloud * 0.10, n); }`;
+
 /** Gives a stock three.js material our sun visibility and aerial perspective. */
 export function atmospheric<T extends THREE.Material>(mat: T, edit?: (s: THREE.WebGLProgramParametersWithUniforms) => void, key = '', lightweight = false): T {
   mat.onBeforeCompile = (s) => {
@@ -72,10 +75,10 @@ export function atmospheric<T extends THREE.Material>(mat: T, edit?: (s: THREE.W
       .replace('#include <common>', '#include <common>\nvarying vec3 vAirPos; uniform mat4 uInvView;')
       .replace('#include <fog_vertex>', '#include <fog_vertex>\nvAirPos = (uInvView * mvPosition).xyz;');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vAirPos; uniform mat4 uInvView; vec3 gSunLit = vec3(0.0);\n${ATMOS_GLSL}`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vAirPos; uniform mat4 uInvView; vec3 gSunLit = vec3(0.0);\n${ATMOS_GLSL}\n${CLOUD_GLSL}`)
       .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace(
         'getDirectionalLightInfo( directionalLight, directLight );',
-        'getDirectionalLightInfo( directionalLight, directLight ); directLight.color *= bakedSun(vAirPos);')
+        'getDirectionalLightInfo( directionalLight, directLight ); directLight.color *= bakedSun(vAirPos) * cloudShade(vAirPos);')
         .replaceAll('RE_Direct( directLight,', 'gSunLit = directLight.color; RE_Direct( directLight,'))
       .replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.rgb = applyAir(gl_FragColor.rgb, vAirPos);');
     // Snow, trees and rock read the sky from a formula. Eight cube lookups a pixel for the same soft light is what phones choke on.

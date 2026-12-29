@@ -29,7 +29,7 @@ export class World {
       tex('textures/snow.jpg', true), tex('textures/wind.jpg', true), tex('textures/rock.jpg', true), tex('textures/noise.jpg', true), tex('textures/branch.png', false, true),
     ]);
     const pause = () => new Promise((r) => setTimeout(r, 0));
-    U.uNoise.value = noise;
+    U.uNoise.value = U.uSkyNoise.value = noise;
     const field = new Heightfield(hp, hv); progress(.84, 'Planting the forest'); await pause();
     const terrain = new Terrain(field, { normal, mask, vistaNormal, snow, wind, rock, noise }, q);
     const forest = new Forest(renderer, field, branch, rock, q); progress(.93, 'Waiting for the light'); await pause();

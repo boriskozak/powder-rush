@@ -49,7 +49,7 @@ export class RiderRig extends Skeleton implements Rig {
   wear({ look }: Rider, weave: THREE.Texture) { const l = look!; for (const [k, m] of Object.entries(this.parts)) { (m.material as THREE.Material).dispose(); m.material = dress(k, l, weave); } this.parts.hairA.visible = l.hairStyle === 'A'; this.parts.hairB.visible = l.hairStyle === 'B'; }
 
   update(dt: number, p: Pose) {
-    const s = this.s; this.t += dt; const t = this.t;
+    EYES.uCake.value = cakeUp(EYES.uCake.value, p, dt); const s = this.s; this.t += dt; const t = this.t;
     // crouch is a real spring, so landings compress and rebound
     const want = clamp(p.crouch + p.tuck * .42 + p.air * lerp(.30, .62, p.grab) * smooth(0, .35, p.airTime + .1) + Math.abs(p.edge) * .22 * (1 - p.air), 0, 1.15) * (1 - p.cheer * .8);
     const kk = Math.min(dt, .033); s.cv += ((want - s.crouch) * 130 - s.cv * 15 + p.impact * 26 + (p.load - 1) * 9 * (1 - p.air)) * kk; s.crouch = clamp(s.crouch + s.cv * kk, -.08, 1.25); if (s.crouch <= -.08 || s.crouch >= 1.25) s.cv = 0;
@@ -100,3 +100,6 @@ export class RiderRig extends Skeleton implements Rig {
     this.root.updateMatrixWorld(true);
   }
 }
+
+/** How much snow is stuck to you, 0 to 1. A fall plasters you; air time shakes it loose. */
+export const cakeUp = (v: number, p: Pose, dt: number) => clamp(v + dt * (p.bail > .1 ? 1.6 : p.air > .5 ? -.10 : Math.min(1, p.speed / 20) * (.03 + Math.abs(p.edge) * .07 + p.brake * .15) * (.95 - v)), 0, 1);

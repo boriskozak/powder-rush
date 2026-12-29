@@ -54,7 +54,7 @@ export class Game {
   private async warm() {
     const gap = () => new Promise((r) => setTimeout(r)); this.phys.reset(0, 104, 0, 0); this.planner.strokes = [inventRoute(this.world.field, this.world.forest, 7)]; this.planner.dirty = true; this.commit(); this.show('load'); await gap();
     this.burst(40); for (const s of ['chase', 'plan', 'title'] as const) { this.drone.go(s, .001); this.drone.update(.02, this.phys, this.route, 0); this.draw(); await gap(); }
-    this.planner.clear(); this.toTitle(true); this.show('load'); this.post.final.uniforms.fade.value = 0;
+    this.spray.update(30); this.planner.clear(); this.toTitle(true); this.show('load'); this.post.final.uniforms.fade.value = 0;
   }
   /** The first tap also unlocks sound, which browsers only allow after a touch. */
   private gate() { const l = $('load'); l.classList.add('ready'); const stop = snowfall($<HTMLCanvasElement>('fall')); l.onclick = () => { l.onclick = null; this.sound.start(); this.sound.super(); this.sound.hello(CREW[this.look].voice); l.classList.add('out'); this.toTitle(true); setTimeout(() => { stop(); l.classList.remove('out', 'ready'); }, 700); }; void this.fetchCrew(); }
@@ -189,9 +189,9 @@ export class Game {
   private burst(n: number) { const p = this.phys, R = Math.random; for (let i = 0; i < n; i++) { const a = R() * 6.28, v = 1 + R() * 3.4; this.spray.emit(p.pos.x + Math.cos(a) * .3, p.pos.y + .05, p.pos.z + Math.sin(a) * .3, p.vel.x * .6 + Math.cos(a) * v, 1 + R() * 3.2, p.vel.z * .6 + Math.sin(a) * v, .5 + R() * 1.1, i % 2 ? 1 : 0); } }
 
   draw() {
-    const d = this.drone, w = this.world, c = d.cam, near = d.shot === 'chase' || d.shot === 'finish' || d.shot === 'title'; this.renderer.info.reset(); w.update(c, d.focus, d.shadow, d.cell); if (this.screen !== 'title') this.tracks.render(this.renderer, this.phys.pos.x, this.phys.pos.z);
+    this.spray.clear.value = this.drone.cam.position.distanceTo(this.holder.position); const d = this.drone, w = this.world, c = d.cam, near = d.shot === 'chase' || d.shot === 'finish' || d.shot === 'title'; this.renderer.info.reset(); w.update(c, d.focus, d.shadow, d.cell); if (this.screen !== 'title') this.tracks.render(this.renderer, this.phys.pos.x, this.phys.pos.z);
     this.flakes.points.visible = near; const f = this.post.final.uniforms; f.time.value = this.frameT % 100; f.exposure.value = damp(f.exposure.value, w.mood.exposure, 4, .016); f.fade.value = Math.min(1, f.fade.value + .02); this.pulse *= .92;
-    const sp = d.shot === 'chase' ? clamp((this.phys.speed - 13) / 24) : 0; f.blur.value = damp(f.blur.value, sp * .11 + this.pulse * .06, 6, .016); const at = this.holder.position.clone().add(new THREE.Vector3(0, 1, 0)).project(c); f.centre.value.set(clamp(at.x * .25 + .5, .3, .7), clamp(at.y * .25 + .56, .3, .75));
+    const sp = d.shot === 'chase' ? clamp((this.phys.speed - 13) / 24) : 0; f.blur.value = damp(f.blur.value, sp * .055 + this.pulse * .05, 6, .016); const at = this.holder.position.clone().add(new THREE.Vector3(0, 1, 0)).project(c); f.centre.value.set(clamp(at.x * .25 + .5, .3, .7), clamp(at.y * .25 + .56, .3, .75));
     const s = U.uSunDir.value.clone().multiplyScalar(5000).add(c.position), v = s.clone().project(c), front = c.getWorldDirection(new THREE.Vector3()).dot(U.uSunDir.value); f.sun.value.set(v.x * .5 + .5, v.y * .5 + .5); const edge = Math.max(Math.abs(v.x), Math.abs(v.y)); f.sunVis.value = damp(f.sunVis.value, front > 0 ? smooth(1.5, .8, edge) * (this.sunHidden(c) ? 0 : 1) : 0, 7, .016);
     this.post.render(w.scene, c);
   }

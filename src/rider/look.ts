@@ -3,7 +3,7 @@ import { atmospheric } from '../render/atmosphere';
 
 export interface Look { name: string; jacket: string; yoke: string; accent: string; pants: string; helmet: string; boots: string; gaiter: string; hair: string; hairTip: string; skin: string; eye: string; lensA: string; lensB: string; boardA: string; boardB: string; boardC: string; hairStyle: 'A' | 'B'; floral: boolean }
 /** Live face controls shared by every pair of eyes: lids and where they look. */
-export const EYES = { uBlink: { value: 0 }, uGaze: { value: new THREE.Vector2() } };
+export const EYES = { uCake: { value: 0 }, uBlink: { value: 0 }, uGaze: { value: new THREE.Vector2() } };
 const lin = (c: string) => new THREE.Color(c);
 
 export type BoardLook = Pick<Look, 'name' | 'boardA' | 'boardB' | 'boardC'>;
@@ -71,16 +71,16 @@ export function dress(part: string, l: Look, weave: THREE.Texture): THREE.Materi
     gaiter: 'c = mix(cA, cB, S(0.35 - abs(fract((B.y - 0.10 * B.z) * 40.0) - 0.5) - 0.12));',
     hairA: HAIR(0.33), hairB: HAIR(0.28),
     bindings: 'c = mix(cA, cB, S(B.y - 0.262) * S(-0.03 - B.z)); c = mix(c, cC, S(0.010 - abs(B.z - 0.150)) * S(B.y - 0.055));',
-    board: 'if (vMapU.x < -0.5) c = cC; else c = vBN.y > 0.0 ? texture2D(tTop, vec2(vMapU.x, 1.0 - vMapU.y)).rgb : texture2D(tBase, vec2(vMapU.x, 1.0 - vMapU.y)).rgb;',
+    board: 'if (vMapU.x < -0.5) c = cC; else c = vBN.y > 0.0 ? texture2D(tTop, vMapU).rgb : texture2D(tBase, vec2(vMapU.x, 1.0 - vMapU.y)).rgb;',
   };
   const isBoard = part === 'board', art = isBoard ? [boardArt(l, false), boardArt(l, true)] : [];
   return atmospheric(m, (s) => {
     const k = col[part].map(lin); Object.assign(s.uniforms, { cA: { value: k[0] }, cB: { value: k[1] }, cC: { value: k[2] }, ...EYES, tWeave: { value: weave } }, isBoard ? { tTop: { value: art[0] }, tBase: { value: art[1] } } : {});
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vBind, vBN; varying vec2 vWear; attribute vec4 color; ${isBoard ? 'attribute vec2 uv; varying vec2 vMapU;' : ''}`.replace('attribute vec2 uv; ', ''))
       .replace('#include <begin_vertex>', `#include <begin_vertex>\nvBind = position; vBN = normal; vWear = color.xy; ${isBoard ? 'vMapU = uv;' : ''}`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vBind, vBN; varying vec2 vWear; uniform vec3 cA, cB, cC; uniform sampler2D tWeave; uniform float uBlink; uniform vec2 uGaze; ${isBoard ? 'varying vec2 vMapU; uniform sampler2D tTop, tBase;' : ''}
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vBind, vBN; varying vec2 vWear; uniform vec3 cA, cB, cC; uniform sampler2D tWeave; uniform float uBlink, uCake; float kc(vec3 p){ return fract(sin(dot(floor(p), vec3(127.1, 311.7, 74.7))) * 43758.5453); } uniform vec2 uGaze; ${isBoard ? 'varying vec2 vMapU; uniform sampler2D tTop, tBase;' : ''}
         float S(float d){ return clamp(d / max(fwidth(d), 1e-5) + 0.5, 0.0, 1.0); }`)
-      .replace('#include <map_fragment>', `vec3 B = vBind, c = cA; ${paint[part]} diffuseColor.rgb = c * mix(0.62, 1.0, smoothstep(0.15, 0.6, vWear.y));`)
+      .replace('#include <map_fragment>', `vec3 B = vBind, c = cA; ${paint[part]} ${/hair|eye|face|head/.test(part) ? '' : `{ float lvl = uCake * (0.62 - B.y) / 0.55, g = kc(B * 210.0) * 0.45 + kc(B * 60.0) * 0.55; c = mix(c, vec3(0.88, 0.91, 0.95), smoothstep(g - 0.05, g + 0.12, lvl * 0.85) * step(0.02, lvl)); }`} diffuseColor.rgb = c * mix(0.62, 1.0, smoothstep(0.15, 0.6, vWear.y));`)
       .replace('#include <normal_fragment_maps>', cloth ? `{ vec2 bu = abs(vBN.x) > abs(vBN.z) ? B.zy : B.xy; vec2 w1 = texture2D(tWeave, bu * 4.2).xy - 0.5, w2 = texture2D(tWeave, bu * 15.0).xy - 0.5; normal = normalize(normal + (viewMatrix * vec4(w1.x + w2.x * 0.5, w1.y + w2.y * 0.5, w1.x - w1.y, 0.0)).xyz * ${part === 'jacket' ? '0.34' : '0.42'}); }` : '')
       .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= vWear.x; reflectedLight.indirectSpecular *= vWear.x * vWear.x; reflectedLight.directDiffuse *= mix(0.6, 1.0, vWear.x);');
   }, 'rider-' + part + (l.floral && part === 'jacket' ? '-floral' : ''));
