@@ -6,7 +6,7 @@ const CELLS = 16, MAX = 240;
 export class Tracks {
   private rt: THREE.WebGLRenderTarget; private S: number; private cx = 1e9; private cz = 1e9;
   private stamps: THREE.Mesh; private wipes: THREE.Mesh; private sScene = new THREE.Scene(); private wScene = new THREE.Scene(); private cam = new THREE.OrthographicCamera(0, 1, 1, 0, -1, 1);
-  private p: Float32Array; private a: Float32Array; private n = 0; private w: Float32Array; private wn = 0; private last: { x: number; z: number; w: number } | null = null;
+  private p: Float32Array; private a: Float32Array; private n = 0; private w: Float32Array; private wn = 0; private last: ({ x: number; z: number; w: number } | null)[] = [null, null];
 
   constructor(private terrain: Terrain, size: number) {
     this.S = size >= 2048 ? 100 : 72;
@@ -27,15 +27,15 @@ export class Tracks {
     this.wipes = new THREE.Mesh(wg, new THREE.ShaderMaterial({ ...base, vertexShader: 'void main(){ gl_Position = projectionMatrix * vec4(position, 1.0); }', fragmentShader: 'void main(){ gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); }' }));
     this.stamps.frustumCulled = this.wipes.frustumCulled = false; this.sScene.add(this.stamps); this.wScene.add(this.wipes);
   }
-  reset() { this.cx = 1e9; this.last = null; this.n = 0; }
-  lift() { this.last = null; }
+  reset() { this.cx = 1e9; this.last = [null, null]; this.n = 0; }
+  lift(who = 0) { this.last[who] = null; }
 
   /** Presses the board from its previous position to here. `half` is half the print width in metres. */
-  press(x: number, z: number, half: number, depth: number, throwSide: number) {
-    const l = this.last; this.last = { x, z, w: half };
+  press(x: number, z: number, half: number, depth: number, throwSide: number, who = 0) {
+    const l = this.last[who]; this.last[who] = { x, z, w: half };
     if (!l) return;
     const dx = x - l.x, dz = z - l.z, d = Math.hypot(dx, dz);
-    if (d < .02) { this.last = l; return; }
+    if (d < .02) { this.last[who] = l; return; }
     if (d > 6) return;
     const S = this.S, px = -dz / d, pz = dx / d, e = .06, a = 1.75;
     const q = [[l.x - dx / d * e, l.z - dz / d * e, l.w * a], [x + dx / d * e, z + dz / d * e, half * a]];

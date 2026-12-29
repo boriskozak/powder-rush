@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Cleo &amp; Lila's Powder Rush</title>
-<meta name="claude:search" content="A 3D snowboarding game in the browser. Draw a route down a realistic snowy mountain, then ride it through hoops with carving, jumps, flips and grabs, scored with combos. Works with touch, keyboard and gamepad. Cinematic golden-hour alpine look. Also known as a snowboard game, downhill trick game or line-drawing racer.">
+<meta name="claude:search" content="A 3D snowboarding game in the browser. Draw a route down a realistic snowy mountain, then ride it through hoops with carving, jumps, flips and grabs, scored with combos. Two people can race the same line on two screens at once. Works with touch, keyboard and gamepad. Cinematic golden-hour alpine look. Also known as a snowboard game, downhill trick game or line-drawing racer.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <link rel="icon" href="./art/icon.png">
 <meta name="theme-color" content="#0e1b2b">
@@ -27,9 +27,15 @@
     <p class="lede">Draw a line down the mountain. Then ride it.</p>
     <div id="crew"><div id="riders" role="group" aria-label="Pick your rider"></div><p id="who" role="status"></p></div>
     <div class="pick" role="group" aria-label="Light"><span>Light</span><div id="moods"></div></div>
-    <div class="row"><button class="go" id="bDraw">Draw your line</button><button class="alt" id="bQuick">Surprise me</button></div>
+    <div class="row"><button class="go" id="bDraw">Draw your line</button><button class="alt" id="bQuick">Surprise me</button><button class="alt" id="bDuo">Race together</button></div>
   </div>
 </section>
+
+<section id="duo"><div class="card"><h2>Race together</h2>
+  <div id="pair"><button id="meCard"><img src="./art/cleo.webp" alt=""><b></b><span></span></button><i>vs</i><div id="mateCard" class="none"><img src="./art/lila.webp" alt=""><b>?</b><span></span></div></div>
+  <p id="duoMsg" role="status"></p>
+  <div class="row"><button class="go" id="bDuoDraw" disabled>Draw our line</button><button class="alt" id="bDuoQuick" disabled>Surprise us</button><button class="alt" id="bDuoOut">Leave</button></div>
+</div></section>
 
 <section id="plan">
   <div id="planTop"><button class="ico" id="bBack" aria-label="Back to title"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><p id="planMsg" role="status">Press on the snow and draw downhill</p></div>
@@ -41,10 +47,12 @@
 
 <section id="ride">
   <div id="score"><b id="sPts">0</b><div id="combo"><span id="sMult">×1</span><i><u id="sHeat"></u></i></div></div>
-  <div id="prog" aria-hidden="true"><i id="pDot"></i></div>
+  <div id="prog" aria-hidden="true"><img id="rDot" alt=""><i id="pDot"></i></div>
   <div id="hoops"><b id="hGot">0</b><span id="hAll">/ 0 hoops</span></div>
   <div id="speed"><b id="sSpd">0</b><span>km/h</span></div>
   <p id="line" role="status"></p>
+  <p id="gap"></p>
+  <div id="tag" aria-hidden="true"><img id="tagFace" alt=""><b id="tagName"></b></div>
   <div id="toasts" aria-live="polite"></div>
   <p id="count" aria-live="assertive"></p>
   <button class="ico" id="bPause" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
@@ -54,12 +62,13 @@
   <p id="keys"><kbd>A</kbd><kbd>D</kbd> carve <kbd>W</kbd> tuck <kbd>S</kbd> brake <kbd>Space</kbd> hold, then release to pop <kbd>E</kbd> grab <kbd>F</kbd> Supermove, three a run. In the air, steer to spin and flip.</p>
 </section>
 
-<section id="pause"><div class="card"><h2>Paused</h2><div class="col"><button class="go" id="bResume">Keep riding</button><button class="alt" id="bRetry">Restart this line</button><button class="alt" id="bNew">Draw a new line</button><button class="alt" id="bMusic">Music: on</button><button class="alt" id="bSound">Sound: on</button><button class="alt" id="bQual">Detail: high</button></div></div></section>
+<section id="pause"><div class="card"><h2>Paused</h2><div class="col"><button class="go" id="bResume">Keep riding</button><button class="alt" id="bRetry">Restart this line</button><button class="alt" id="bNew">Draw a new line</button><button class="alt" id="bOut2">Leave the race</button><button class="alt" id="bMusic">Music: on</button><button class="alt" id="bSound">Sound: on</button><button class="alt" id="bQual">Detail: high</button></div></div></section>
 
 <section id="done"><div class="card">
   <div class="head"><span id="grade">A</span><div><b id="dScore">0</b><p id="dBest"></p></div></div>
+  <div id="versus" role="status"></div>
   <dl id="dStats"></dl>
-  <div class="row"><button class="go" id="bAgain">Ride it again</button><button class="alt" id="bNew2">Draw a new line</button></div>
+  <div class="row"><button class="go" id="bAgain">Ride it again</button><button class="alt" id="bNew2">Draw a new line</button><button class="alt" id="bOut3">Leave</button></div>
 </div></section>
 </body>
 </html>

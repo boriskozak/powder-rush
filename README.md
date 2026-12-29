@@ -13,5 +13,7 @@ Draw a line down a 3 km mountain, then ride it through hoops. TypeScript, Three.
 - `tools/bake` Python that sculpts the terrain, textures and `assets-src/rider.glb` (packed for the web by `tools/pack.mjs`). Everything is original and procedural.
 - `tools/*.mjs` browser tests: `run` (full autopilot runs), `play` (screenshots), `draw` (touch), `close` (rider studio), `lab` (mountain viewfinder). They expect `npx vite --port 5173`.
 
+- `src/game/duo.ts` two-player races, `src/game/rival.ts` the other rider replayed from messages, `src/net/link.ts` the connection. Hosted on claude.ai it uses the page's live room (declare the `room` capability). Direct WebRTC is blocked there; on another host, add a WebRTC `Link` beside the two in `link.ts`. Try it locally in two tabs with `?link=tabs`; `tools/duo.mjs` runs a full race.
+
 ## Milestones
 1. Mountain and camera: done. 2. Route drawing: done. 3. Riding, hoops, scoring: first playable. Next: see the project thread.
