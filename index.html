@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cleo &amp; Lila's Powder Rush</title>
+<meta name="claude:search" content="A 3D snowboarding game in the browser. Draw a route down a realistic snowy mountain, then ride it through hoops with carving, jumps, flips and grabs, scored with combos. Works with touch, keyboard and gamepad. Cinematic golden-hour alpine look. Also known as a snowboard game, downhill trick game or line-drawing racer.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0e1b2b">
+<script type="module" src="/src/main.ts"></script>
+</head>
+<body data-screen="load">
+<canvas id="view" aria-label="Mountain view"></canvas>
+
+<section id="load"><p class="mark"><small>Cleo &amp; Lila’s</small>Powder Rush</p><div class="bar"><i></i></div><p id="loadmsg" role="status">Checking the snow</p></section>
+
+<section id="title">
+  <h1 class="mark"><small>Cleo &amp; Lila’s</small>Powder Rush</h1>
+  <div class="menu">
+    <p class="lede">Draw a line down the mountain. Then ride it.</p>
+    <div class="pick" role="group" aria-label="Rider"><span>Rider</span><div id="riders"></div></div>
+    <div class="pick" role="group" aria-label="Light"><span>Light</span><div id="moods"></div></div>
+    <div class="row"><button class="go" id="bDraw">Draw your line</button><button class="alt" id="bQuick">Surprise me</button></div>
+  </div>
+</section>
+
+<section id="plan">
+  <div id="planTop"><button class="ico" id="bBack" aria-label="Back to title"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><p id="planMsg" role="status">Press on the snow and draw downhill</p></div>
+  <div id="planBar">
+    <dl id="planStats"><div><dt>Length</dt><dd id="pLen">0 m</dd></div><div><dt>Drop</dt><dd id="pDrop">0 m</dd></div><div><dt>Steepest</dt><dd id="pSteep">0°</dd></div></dl>
+    <div class="row"><button class="alt" id="bUndo">Undo</button><button class="alt" id="bClear">Clear</button><button class="alt" id="bAuto">Finish it for me</button><button class="go" id="bRide" disabled>Drop in</button></div>
+  </div>
+</section>
+
+<section id="ride">
+  <div id="score"><b id="sPts">0</b><div id="combo"><span id="sMult">×1</span><i><u id="sHeat"></u></i></div></div>
+  <div id="prog" aria-hidden="true"><i id="pDot"></i></div>
+  <div id="hoops"><b id="hGot">0</b><span id="hAll">/ 0 hoops</span></div>
+  <div id="speed"><b id="sSpd">0</b><span>km/h</span></div>
+  <p id="line" role="status"></p>
+  <div id="toasts" aria-live="polite"></div>
+  <p id="count" aria-live="assertive"></p>
+  <button class="ico" id="bPause" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
+  <div id="touch"><div id="zone"></div><div id="pad"><i id="knob"></i></div><button id="bGrab">Grab</button><button id="bJump">Jump</button></div>
+  <p id="tips">Slide your left thumb to carve. Hold Jump and let go to pop. In the air, slide to spin and flip.</p>
+  <p id="keys"><kbd>A</kbd><kbd>D</kbd> carve <kbd>W</kbd> tuck <kbd>S</kbd> brake <kbd>Space</kbd> hold, then release to pop <kbd>E</kbd> grab. In the air, steer to spin and flip.</p>
+</section>
+
+<section id="pause"><div class="card"><h2>Paused</h2><div class="col"><button class="go" id="bResume">Keep riding</button><button class="alt" id="bRetry">Restart this line</button><button class="alt" id="bNew">Draw a new line</button><button class="alt" id="bSound">Sound: on</button><button class="alt" id="bQual">Detail: high</button></div></div></section>
+
+<section id="done"><div class="card">
+  <div class="head"><span id="grade">A</span><div><b id="dScore">0</b><p id="dBest"></p></div></div>
+  <dl id="dStats"></dl>
+  <div class="row"><button class="go" id="bAgain">Ride it again</button><button class="alt" id="bNew2">Draw a new line</button></div>
+</div></section>
+</body>
+</html>

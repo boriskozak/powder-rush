@@ -1,0 +1,16 @@
+// Draws a line with real touch input, drops in, and steers with the on-screen stick.
+import { chromium } from 'playwright-core';
+const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+const c = await b.newContext({ viewport: { width: 1180, height: 820 }, hasTouch: true, isMobile: true }), p = await c.newPage(); p.on('pageerror', (e) => console.log('ERR', e.stack.slice(0, 500)));
+await p.goto((process.env.URL ?? 'http://127.0.0.1:5173/') + '?detail=low'); await p.waitForFunction('window.powderReady', null, { timeout: 90000 }); await p.evaluate(() => { powder.manualClock = true; window.run = (s) => { for (let t = 0; t < s; t += 1 / 60) powder.frame(1 / 60, false); }; });
+const cdp = await c.newCDPSession(p), T = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y, id = 0]) => ({ x, y, id })) }), st = () => p.evaluate(() => ({ screen: powder.screen, msg: planMsg.textContent, len: pLen.textContent, z: Math.round(powder.drone.plan.z), ride: !bRide.disabled }));
+await p.tap('#bDraw'); await p.evaluate(() => run(3)); console.log('plan', await st());
+await T('touchStart', [[590, 240]]); for (let i = 1; i <= 40; i++) { await T('touchMove', [[590 + Math.sin(i / 7) * 130, 240 + i * 9]]); await p.evaluate(() => run(.05)); } console.log('stroke', await st());
+for (let i = 0; i < 30; i++) { await T('touchMove', [[620 + Math.sin(i / 5) * 160, 690]]); await p.evaluate(() => run(.12)); } await T('touchEnd', []); console.log('glide', await st());
+await p.evaluate(() => { run(.5); powder.post.final.uniforms.fade.value = 1; powder.frame(.016); }); await p.screenshot({ path: '/tmp/d_plan.png' });
+await T('touchStart', [[400, 400, 0], [700, 400, 1]]); await T('touchMove', [[400, 300, 0], [700, 300, 1]]); await T('touchEnd', []); await p.evaluate(() => run(.5)); console.log('two-finger pan', await st());
+await p.tap('#bUndo'); console.log('undo', await st()); await p.tap('#bAuto'); await p.evaluate(() => run(.1)); console.log('auto', await st()); await p.tap('#bRide'); await p.evaluate(() => run(7)); console.log('ride', await p.evaluate(() => [powder.screen, Math.round(powder.phys.speed * 3.6)]));
+const yaw = () => p.evaluate(() => [+powder.phys.edge.toFixed(2), +powder.phys.yaw.toFixed(2), powder.phys.grounded, +powder.phys.vel.y.toFixed(1)]); console.log('before', await yaw());
+await T('touchStart', [[250, 600]]); await T('touchMove', [[320, 600]]); await p.evaluate(() => run(.6)); console.log('steer right', await yaw()); await p.evaluate(() => { powder.post.final.uniforms.fade.value = 1; powder.frame(.016); }); await p.screenshot({ path: '/tmp/d_ride.png' }); await T('touchEnd', []);
+const j = await p.evaluate(() => { const r = bJump.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }); await T('touchStart', [j]); await p.evaluate(() => run(.4)); console.log('charge', await p.evaluate(() => powder.phys.charge)); await T('touchEnd', []); await p.evaluate(() => run(.15)); console.log('popped', await yaw());
+await p.tap('#bPause'); console.log('pause', await p.evaluate(() => powder.screen)); await p.tap('#bNew'); await p.evaluate(() => run(1)); console.log('new', await st()); await b.close();

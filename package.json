@@ -1,0 +1,27 @@
+{
+  "name": "powder-rush",
+  "version": "1.0.0",
+  "description": "",
+  "scripts": {
+    "dev": "node tools/pack.mjs && vite",
+    "build": "node tools/pack.mjs && tsc --noEmit && vite build",
+    "preview": "vite preview"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "@fontsource/barlow-semi-condensed": "^6.0.1",
+    "@fontsource/shrikhand": "^6.0.0",
+    "fflate": "^0.8.4",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.188.0",
+    "playwright-core": "^1.66.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  },
+  "private": true,
+  "type": "module"
+}
