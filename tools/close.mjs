@@ -4,7 +4,7 @@ const [, , out, list, rider = '0'] = process.argv; const b = await chromium.laun
 const p = await b.newPage({ viewport: { width: 560, height: 600 } }); p.on('pageerror', (e) => console.log('ERR', e.message)); p.on('console', (m) => { if (m.type() === 'error' && !/404/.test(m.text())) console.log(m.text().slice(0, 500)); });
 await p.goto('http://127.0.0.1:5173/?detail=high'); await p.waitForFunction('window.powderReady', null, { timeout: 90000 });
 await p.addStyleTag({ content: 'section{display:none!important}' });
-await p.evaluate((r) => { const g = powder; g.manualClock = true; if (r) document.querySelectorAll('#riders button')[r].click(); g.frame(.016, false); }, +rider);
+await p.evaluate((r) => { const g = powder; g.manualClock = true; window.P = g.pick(r).then(() => g.frame(.016, false)); return window.P; }, +rider);
 for (const it of list.split(';')) { const [n, js] = it.split('='); await p.evaluate((o) => { const g = powder, q = g.phys; g.drone.update = function () {};
   q.reset(0, 104, 0, 0); const base = g.pose; const up = g.rig.update.bind(g.rig); const { az = 40, d = 3.3, h = 1.0, ty = .9, lean = 0, ...ps } = o; q.edge = lean; q.vel.set(0, 0, lean ? 20 : 0);
   if (!g.rig._u) g.rig._u = g.rig.update; g.rig.update = (dt, P) => g.rig._u(dt, Object.assign({}, P, ps)); for (let i = 0; i < 70; i++) { g.phys.edge = lean; g.animate(1 / 60); }

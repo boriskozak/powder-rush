@@ -4,7 +4,7 @@ const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args
 const c = await b.newContext({ viewport: { width: 1180, height: 820 }, hasTouch: true, isMobile: true }), p = await c.newPage(); p.on('pageerror', (e) => console.log('ERR', e.stack.slice(0, 500)));
 await p.goto((process.env.URL ?? 'http://127.0.0.1:5173/') + '?detail=low'); await p.waitForFunction('window.powderReady', null, { timeout: 90000 }); await p.evaluate(() => { powder.manualClock = true; window.run = (s) => { for (let t = 0; t < s; t += 1 / 60) powder.frame(1 / 60, false); }; });
 const cdp = await c.newCDPSession(p), T = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y, id = 0]) => ({ x, y, id })) }), st = () => p.evaluate(() => ({ screen: powder.screen, msg: planMsg.textContent, len: pLen.textContent, z: Math.round(powder.drone.plan.z), ride: !bRide.disabled }));
-await p.tap('#bDraw'); await p.evaluate(() => run(3)); console.log('plan', await st());
+await p.touchscreen.tap(500, 400); await p.waitForTimeout(900); await p.tap('#bDraw'); await p.evaluate(() => run(3)); console.log('plan', await st());
 await T('touchStart', [[590, 240]]); for (let i = 1; i <= 40; i++) { await T('touchMove', [[590 + Math.sin(i / 7) * 130, 240 + i * 9]]); await p.evaluate(() => run(.05)); } console.log('stroke', await st());
 for (let i = 0; i < 30; i++) { await T('touchMove', [[620 + Math.sin(i / 5) * 160, 690]]); await p.evaluate(() => run(.12)); } await T('touchEnd', []); console.log('glide', await st());
 await p.evaluate(() => { run(.5); powder.post.final.uniforms.fade.value = 1; powder.frame(.016); }); await p.screenshot({ path: '/tmp/d_plan.png' });

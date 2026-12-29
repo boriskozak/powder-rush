@@ -24,9 +24,9 @@ function buildTree(seed: number, slim: number, lod: number) {
     const len0 = (.16 + 2.45 * cone) * slim, n = Math.max(3, Math.round((4 + 2.4 * cone) * (lod > .8 ? 1 : .85))), a0 = r() * 6.28;
     for (let b = 0; b < n; b++) {
       const a = a0 + b / n * 6.283 + (r() - .5) * .5, L = len0 * (.72 + r() * .5), rise = .42 * t - .10 - .08 * r(), droop = (.30 + .25 * r()) * (1 - t * .75);
-      const out = new THREE.Vector3(Math.cos(a), 0, Math.sin(a)), side = new THREE.Vector3(-out.z, 0, out.x), wdt = L * .29 + .13;
+      const out = new THREE.Vector3(Math.cos(a), 0, Math.sin(a)), side = new THREE.Vector3(-out.z, 0, out.x), wdt = (L * .29 + .13) * (lod > .68 ? 1 : 1.5);
       for (const roll of lod > .8 ? [.42, -.42] : [r() * .5 - .25]) {
-        const seg = 4, base = pos.length / 3;
+        const seg = lod > .68 ? 4 : 2, base = pos.length / 3;
         for (let s = 0; s <= seg; s++) {
           const q = s / seg, c = new THREE.Vector3(lean * (y / TREE_H) ** 2, y + (r() - .5) * .02, 0).addScaledVector(out, .06 + q * L);
           c.y += rise * L * q - droop * L * q * q;
@@ -46,8 +46,8 @@ function buildTree(seed: number, slim: number, lod: number) {
   return g;
 }
 
-function buildRock(seed: number) {
-  const g = new THREE.IcosahedronGeometry(1, 5), p = g.attributes.position as THREE.BufferAttribute, r = mulberry(seed), v = new THREE.Vector3();
+function buildRock(seed: number, detail: number) {
+  const g = new THREE.IcosahedronGeometry(1, detail), p = g.attributes.position as THREE.BufferAttribute, r = mulberry(seed), v = new THREE.Vector3();
   const planes = Array.from({ length: 11 }, () => ({ n: new THREE.Vector3(r() - .5, r() - .35, r() - .5).normalize(), d: .62 + r() * .26 }));
   const o = r() * 50;
   for (let i = 0; i < p.count; i++) {
@@ -66,7 +66,7 @@ function buildRock(seed: number) {
 export class Forest {
   readonly group = new THREE.Group(); readonly items: Obstacle[] = [];
   private cells = new Map<number, Obstacle[]>();
-  private near: THREE.InstancedMesh[] = []; private rocks: THREE.InstancedMesh[] = [];
+  private near: THREE.InstancedMesh[] = []; private rocks: { list: Obstacle[]; all: THREE.Matrix4[]; near: THREE.InstancedMesh; far: THREE.InstancedMesh }[] = []; private rockAt = new THREE.Vector3(1e9, 0, 0);
   private far!: THREE.Mesh; private farHide!: THREE.InstancedBufferAttribute; private trees: Obstacle[] = [];
   private cut = { value: new THREE.Vector4(0, 0, 0, 0) };
   private atlas!: THREE.WebGLRenderTarget; private atlasN!: THREE.WebGLRenderTarget;
@@ -125,16 +125,18 @@ export class Forest {
         .replace('#include <aomap_fragment>', `reflectedLight.indirectDiffuse *= mix(0.35, 1.0, vTint.r); reflectedLight.directDiffuse *= mix(0.55, 1.0, vTint.r);
           float through = pow(max(dot(normalize(vAirPos - uCam), uSunDir), 0.0), 3.0) * vTint.r * (1.0 - vTint.g);
           reflectedLight.directDiffuse += gSunLit * diffuseColor.rgb * through * 0.22;`);
-    }, 'spruce');
+    }, 'spruce', true);
   }
 
-  private geos: THREE.BufferGeometry[] = [];
+  private geos: THREE.BufferGeometry[] = []; private mid: THREE.InstancedMesh[] = [];
   private buildNear() {
     const mat = this.branchMaterial(), depth = new THREE.MeshDepthMaterial({ map: this.branch, alphaTest: .42, side: THREE.DoubleSide });
     for (let i = 0; i < VARIANTS; i++) {
       const g = buildTree(11 + i * 7, [1, .8, 1.15][i], this.q.tier === 'low' ? .7 : 1); this.geos.push(g);
-      const m = new THREE.InstancedMesh(g, mat, this.q.nearTrees); m.castShadow = m.receiveShadow = true; m.customDepthMaterial = depth; m.frustumCulled = false; m.count = 0;
-      m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.near.push(m); this.group.add(m);
+      for (const [list, geo] of [[this.near, g], [this.mid, buildTree(11 + i * 7, [1, .8, 1.15][i], .66)]] as const) {
+        const m = new THREE.InstancedMesh(geo, mat, this.q.nearTrees); m.castShadow = m.receiveShadow = true; m.customDepthMaterial = depth; m.frustumCulled = false; m.count = 0; m.renderOrder = 3;
+        m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); list.push(m); this.group.add(m);
+      }
     }
   }
 
@@ -193,7 +195,7 @@ export class Forest {
           gl_FragColor = vec4(applyAir(col, vP), clamp((a - 0.42) * 3.0 + 0.4, 0.0, 1.0));
         }`,
     });
-    this.far = new THREE.Mesh(g, m); this.far.frustumCulled = false; this.group.add(this.far);
+    this.far = new THREE.Mesh(g, m); this.far.frustumCulled = false; this.far.renderOrder = 4; this.group.add(this.far);
   }
 
   private buildRocks(tex: THREE.Texture) {
@@ -207,13 +209,12 @@ export class Forest {
           diffuseColor.rgb = mix(mix(vec3(0.05), vec3(0.26, 0.225, 0.20), rk.b), vec3(0.92, 0.94, 0.965), gCap);
           vec3 gN = normalize(wn + vec3(rk.x - 0.5, 0.0, rk.y - 0.5) * 1.5 * (1.0 - gCap));`)
         .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize((viewMatrix * vec4(gN, 0.0)).xyz); vec3 nonPerturbedNormal = normal;');
-    }, 'boulder');
+    }, 'boulder', true);
     const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
     for (let v = 0; v < 3; v++) {
-      const list = this.items.filter((o) => o.kind === 'rock' && o.variant === v), m = new THREE.InstancedMesh(buildRock(90 + v), mat, list.length);
-      list.forEach((o, i) => m.setMatrixAt(i, M.compose(new THREE.Vector3(o.x, o.y, o.z), Q.setFromAxisAngle(up, o.rot), new THREE.Vector3(o.scale, o.scale * .85, o.scale * 1.1))));
-      m.castShadow = m.receiveShadow = true; m.frustumCulled = false; this.rocks.push(m); this.group.add(m);
-      m.userData.list = list;
+      const list = this.items.filter((o) => o.kind === 'rock' && o.variant === v), all = list.map((o) => M.clone().compose(new THREE.Vector3(o.x, o.y, o.z), Q.setFromAxisAngle(up, o.rot), new THREE.Vector3(o.scale, o.scale * .85, o.scale * 1.1)));
+      const mk = (d: number, shadow: boolean) => { const m = new THREE.InstancedMesh(buildRock(90 + v, d), mat, list.length); m.count = 0; m.castShadow = shadow; m.receiveShadow = true; m.frustumCulled = false; m.renderOrder = 2; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.group.add(m); return m; };
+      this.rocks.push({ list, all, near: mk(5, true), far: mk(2, false) });
     }
   }
 
@@ -251,10 +252,10 @@ export class Forest {
     let i = 0;
     for (const o of this.items) { o.cut = !!near && near(o.x, o.z) < width + o.r; if (o.kind === 'tree') this.farHide.setX(i++, o.cut ? 1 : 0); }
     this.farHide.needsUpdate = true;
-    const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
-    for (const m of this.rocks) { (m.userData.list as Obstacle[]).forEach((o, k) => { const s = o.cut ? 0 : o.scale; m.setMatrixAt(k, M.compose(new THREE.Vector3(o.x, o.y, o.z), Q.setFromAxisAngle(up, o.rot), new THREE.Vector3(s, s * .85, s * 1.1))); }); m.instanceMatrix.needsUpdate = true; }
+    this.rockAt.x = 1e9;
   }
 
+  private tmp = { M: new THREE.Matrix4(), Q: new THREE.Quaternion(), up: new THREE.Vector3(0, 1, 0), P: new THREE.Vector3(), S: new THREE.Vector3() };
   private picks: { o: Obstacle; d: number }[] = [];
   /** Picks which trees get full geometry this frame. */
   update(cam: THREE.Vector3) {
@@ -263,8 +264,16 @@ export class Forest {
     let r = R;
     if (p.length > cap) { p.sort((a, b) => a.d - b.d); r = p[cap].d; p.length = cap; }
     this.cut.value.set(cam.x, cam.y, cam.z, r);
-    const n = [0, 0, 0], M = new THREE.Matrix4(), Q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), P = new THREE.Vector3(), S = new THREE.Vector3();
-    for (const { o } of p) this.near[o.variant].setMatrixAt(n[o.variant]++, M.compose(P.set(o.x, o.y, o.z), Q.setFromAxisAngle(up, o.rot), S.setScalar(o.scale)));
-    this.near.forEach((m, i) => { m.count = n[i]; m.instanceMatrix.needsUpdate = true; });
+    // boulders: sorted into close, far and out of sight every few metres of travel
+    if (cam.distanceToSquared(this.rockAt) > 49) {
+      this.rockAt.copy(cam); const far = this.q.rockDist;
+      for (const g of this.rocks) {
+        let a = 0, b = 0; g.list.forEach((o, i) => { if (o.cut) return; const d = Math.hypot(o.x - cam.x, o.z - cam.z); if (d < 55) g.near.setMatrixAt(a++, g.all[i]); else if (d < far * (.4 + o.scale * .35)) g.far.setMatrixAt(b++, g.all[i]); });
+        g.near.count = a; g.far.count = b; g.near.instanceMatrix.needsUpdate = g.far.instanceMatrix.needsUpdate = true;
+      }
+    }
+    const n = [0, 0, 0], k = [0, 0, 0], full = this.q.fullTreeDist, { M, Q, up, P, S } = this.tmp;
+    for (const { o, d } of p) (d < full ? this.near : this.mid)[o.variant].setMatrixAt(d < full ? n[o.variant]++ : k[o.variant]++, M.compose(P.set(o.x, o.y, o.z), Q.setFromAxisAngle(up, o.rot), S.setScalar(o.scale)));
+    this.near.forEach((m, i) => { m.count = n[i]; m.instanceMatrix.needsUpdate = true; }); this.mid.forEach((m, i) => { m.count = k[i]; m.instanceMatrix.needsUpdate = true; });
   }
 }

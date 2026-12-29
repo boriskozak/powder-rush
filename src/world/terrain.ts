@@ -18,10 +18,16 @@ vec3 spline(highp sampler2D m, vec2 g, ivec2 n, float cell){
   }
   return vec3(o.x, o.yz / cell);
 }
-vec3 landscape(vec2 p){
+vec3 coarse(highp sampler2D m, vec2 g, ivec2 n, float cell){
+  g = clamp(g, vec2(0.0), vec2(n) - 1.001); ivec2 i = ivec2(g); vec2 f = fract(g);
+  float a = texelFetch(m, i, 0).r, b = texelFetch(m, i + ivec2(1, 0), 0).r, c = texelFetch(m, i + ivec2(0, 1), 0).r, d = texelFetch(m, i + ivec2(1, 1), 0).r;
+  return vec3(mix(mix(a, b, f.x), mix(c, d, f.x), f.y), mix(b - a, d - c, f.y) / cell, mix(c - a, d - b, f.x) / cell);
+}
+vec3 landscape(vec2 p, float near){
   float e = smoothstep(12.0, 60.0, min(min(1200.0 - abs(p.x), p.y), 3200.0 - p.y));
   vec3 a = vec3(0.0), b = vec3(0.0);
-  if (e > 0.0) a = spline(uPlayH, (p - vec2(${PLAY.x0}.0, ${PLAY.z0}.0)) / ${PLAY.cell}, ivec2(${PLAY.nx}, ${PLAY.nz}), ${PLAY.cell});
+  vec2 g = (p - vec2(${PLAY.x0}.0, ${PLAY.z0}.0)) / ${PLAY.cell};
+  if (e > 0.0) { if (near > 0.0) a = spline(uPlayH, g, ivec2(${PLAY.nx}, ${PLAY.nz}), ${PLAY.cell}); if (near < 1.0) a = mix(coarse(uPlayH, g, ivec2(${PLAY.nx}, ${PLAY.nz}), ${PLAY.cell}), a, near); }
   if (e < 1.0) b = spline(uVistaH, (p - vec2(${VISTA.x0}.0, ${VISTA.z0}.0)) / ${VISTA.cell}, ivec2(${VISTA.n}), ${VISTA.cell});
   vec3 o = mix(b, a, e); float k = smoothstep(4900.0, 7700.0, distance(p, vec2(0.0, 1600.0))); o.x = mix(o.x, -1500.0, k); return o;
 }`;
@@ -51,7 +57,7 @@ export class Terrain {
     const count = q.clipCells >= 192 ? 8 : 9;
     for (let i = 0; i < count; i++) {
       const m = new THREE.Mesh(i ? this.rings[0] : this.full, this.material);
-      m.frustumCulled = false; m.receiveShadow = true; m.matrixAutoUpdate = false; this.levels.push(m); this.group.add(m);
+      m.frustumCulled = false; m.receiveShadow = true; m.matrixAutoUpdate = false; m.renderOrder = 10 + i * .01; this.levels.push(m); this.group.add(m);
     }
   }
 
@@ -95,7 +101,7 @@ export class Terrain {
           vec2 off = abs(wxz - uClip) / (cell * uHalf);
           float morph = smoothstep(0.74, 0.94, max(off.x, off.y));
           wxz -= mod(position.xz, 2.0) * cell * morph;
-          vec3 land = landscape(wxz);
+          vec3 land = landscape(wxz, 1.0 - smoothstep(150.0, 260.0, distance(wxz, uClip)));
           vLandN = normalize(vec3(-land.y, 1.0, -land.z));
           vec3 objectNormal = vLandN;`)
         .replace('#include <begin_vertex>', 'vec3 transformed = vec3((wxz - modelMatrix[3].xz) / cell, 0.0).xzy; transformed.y = land.x;')
@@ -109,27 +115,28 @@ export class Terrain {
           vec3 P = vAirPos; gDist = distance(P, uCam);
           vec2 puv = (P.xz - vec2(${PLAY.x0}.0, 0.0)) / vec2(2400.0, 3200.0), vuv = (P.xz - vec2(${VISTA.x0}.0, ${VISTA.z0}.0)) / 16000.0;
           vec2 pq = min(puv, 1.0 - puv); float inside = smoothstep(0.004, 0.03, min(pq.x, pq.y));
-          vec3 vn = texture2D(tVistaN, vuv).xyz, pn = texture2D(tNormal, puv).xyz, mk = texture2D(tMask, puv).xyz;
+          vec3 vn = vec3(0.5, 0.5, 1.0), pn = vn, mk = vec3(0.0, 0.5, 0.0);
+          if (inside < 1.0) vn = texture2D(tVistaN, vuv).xyz; if (inside > 0.0) { pn = texture2D(tNormal, puv).xyz; mk = texture2D(tMask, puv).xyz; }
           vec3 mix3 = mix(vn, pn, inside);
           vec2 nxz = (mix3.xy * 2.0 - 1.0); vec3 baked = vec3(nxz.x, sqrt(max(0.05, 1.0 - dot(nxz, nxz))), nxz.y);
           gAO = mix3.z;
           vec3 N = normalize(mix(normalize(vLandN), baked, smoothstep(40.0, 170.0, gDist)));
-          vec4 n1 = texture2D(uNoise, P.xz / 610.0), n2 = texture2D(uNoise, P.xz / 97.0), n3 = texture2D(uNoise, P.xz / 23.0);
+          vec4 n1 = texture2D(uNoise, P.xz / 610.0), n2 = texture2D(uNoise, P.xz / 97.0), n3 = vec4(0.5); if (gDist < 700.0) n3 = mix(texture2D(uNoise, P.xz / 23.0), n3, smoothstep(400.0, 690.0, gDist));
           // --- where rock shows through
           float steep = 1.0 - baked.y;
           float vistaRock = smoothstep(0.225, 0.42, steep + (n2.r - 0.5) * 0.30 + (n1.g - 0.5) * 0.18);
           float rk = mix(vistaRock, mk.r, inside);
-          float edge = texture2D(tRock, P.xz / 7.0 + P.y / 11.0).b * 0.6 + n3.g * 0.5;
-          gRock = smoothstep(0.30, 0.62, rk + (edge - 0.55) * 0.75 * smoothstep(0.02, 0.35, rk));
+          gRock = 0.0; if (rk > 0.02) { float edge = texture2D(tRock, P.xz / 7.0 + P.y / 11.0).b * 0.6 + n3.g * 0.5; gRock = smoothstep(0.30, 0.62, rk + (edge - 0.55) * 0.75 * smoothstep(0.02, 0.35, rk)); }
           // --- snow surface: big scallops, sastrugi, then crystals
           float w1 = 1.0 - smoothstep(6.0, 38.0, gDist), w2 = 1.0 - smoothstep(25.0, 190.0, gDist), w3 = 1.0 - smoothstep(160.0, 1100.0, gDist);
           float exposed = smoothstep(0.42, 0.62, n1.r + (mk.g - 0.5) * 0.5);
           mat2 wr = mat2(0.86, 0.51, -0.51, 0.86); vec2 wp = wr * P.xz;
-          vec2 dW = (texture2D(tWind, wp / 19.0).xy - 0.5) * w2 * (0.22 + 0.75 * exposed) + (texture2D(tWind, wp / 83.0).xy - 0.5) * w3 * (0.20 + 0.50 * exposed);
+          vec2 dW = vec2(0.0), dS = vec2(0.0);
+          if (w2 > 0.0) { dW = (texture2D(tWind, wp / 19.0).xy - 0.5) * w2 * (0.22 + 0.75 * exposed); dS = (texture2D(tSnow, P.xz / 7.3).xy - 0.5) * w2 * 0.38; }
+          if (w3 > 0.0) dW += (texture2D(tWind, wp / 83.0).xy - 0.5) * w3 * (0.20 + 0.50 * exposed);
           dW = dW * wr;
-          vec2 dS = (texture2D(tSnow, P.xz / 7.3).xy - 0.5) * w2 * 0.38;
           #if DETAIL > 0
-            dS += (texture2D(tSnow, P.xz / 1.35).xy - 0.5) * w1 * 0.75;
+            if (w1 > 0.0) dS += (texture2D(tSnow, P.xz / 1.35).xy - 0.5) * w1 * 0.75;
           #endif
           vec2 d2 = (dW + dS) * (1.0 - gRock);
           // --- tracks pressed into the snow
@@ -178,11 +185,11 @@ export class Terrain {
           float back = pow(max(dot(-V, uSunDir), 0.0), 4.0) * pow(1.0 - max(dot(gN, V), 0.0), 2.0);
           reflectedLight.directSpecular += gSunLit * back * 0.16 * snowy;
           // crystal glints: one random facet per grain, grain size follows distance so they never shimmer into noise
-          float grain = 0.011 * exp2(floor(log2(max(gDist / 3.2, 1.0)))); vec2 gc = P.xz / grain; vec3 rnd = h33(vec3(floor(gc), grain * 9173.0));
+          if (gDist < 130.0) { float grain = 0.011 * exp2(floor(log2(max(gDist / 3.2, 1.0)))); vec2 gc = P.xz / grain; vec3 rnd = h33(vec3(floor(gc), grain * 9173.0));
           vec3 facet = normalize(gN + (rnd - 0.5) * 1.5); vec3 hv = normalize(V + uSunDir);
           float spark = smoothstep(0.9965, 0.9998, dot(facet, hv)) * smoothstep(0.5, 0.1, length(fract(gc) - 0.5)) * step(0.62, rnd.z);
-          reflectedLight.directSpecular += gSunLit * spark * 5.5 * snowy * (1.0 - smoothstep(40.0, 130.0, gDist));`);
-    }, 'terrain' + q.detail);
+          reflectedLight.directSpecular += gSunLit * spark * 5.5 * snowy * (1.0 - smoothstep(40.0, 130.0, gDist)); }`);
+    }, 'terrain' + q.detail, q.tier !== 'ultra');
   }
 }
 

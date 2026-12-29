@@ -11,20 +11,23 @@ import { Flakes, Spray } from '../fx/spray';
 import { inventRoute, relax, Route } from '../route/route';
 import { HoopSet, RouteRibbon } from '../route/visuals';
 import { Planner } from '../route/planner';
-import { RiderRig, restPose, type Pose } from '../rider/rig';
-import { LOOKS } from '../rider/look';
+import { restPose, type Pose, type Rig } from '../rider/rig';
+import { loadRig } from '../rider/load';
+import { CREW } from '../rider/crew';
+import { Governor, Pacer } from '../core/pace';
 import { RiderPhysics } from '../rider/physics';
 import { Drone } from '../camera/drone';
 import { Score, type Toast } from './score';
+import { snowfall } from '../ui/snowfall';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 type Screen = 'load' | 'title' | 'plan' | 'ride' | 'pause' | 'done';
 const store = { get: (k: string) => { try { return localStorage.getItem('powder-rush:' + k); } catch { return null; } }, set: (k: string, v: string) => { try { localStorage.setItem('powder-rush:' + k, v); } catch { /* storage unavailable */ } } };
 
 export class Game {
-  readonly renderer: THREE.WebGLRenderer; q!: Quality; world!: World; post!: Post; drone!: Drone; phys!: RiderPhysics; rig!: RiderRig; tracks!: Tracks; spray!: Spray; flakes!: Flakes; planner!: Planner; input!: Input; sound = new Sound();
+  readonly renderer: THREE.WebGLRenderer; q!: Quality; world!: World; post!: Post; drone!: Drone; phys!: RiderPhysics; rig!: Rig; private rigs = new Map<string, Rig>(); charges = 3; private pacer = new Pacer(); private gov = new Governor(+(store.get('pace') ?? 0)); tracks!: Tracks; spray!: Spray; flakes!: Flakes; planner!: Planner; input!: Input; sound = new Sound();
   private ribbon = new RouteRibbon(); private hoops = new HoopSet(); route: Route | null = null; score!: Score; screen: Screen = 'load';
-  private holder = new THREE.Group(); private pivot = new THREE.Group(); private pose: Pose = restPose(); private s = 0; private next = 0; private wait = 0; private beat = 0; private finish = 0; private frameT = 0; private slow = 0; private scale = 1; private times: number[] = []; private prev = new THREE.Vector3(); private boardYaw = 0; private offTime = 0; private emitAcc = 0;
+  private holder = new THREE.Group(); private pivot = new THREE.Group(); private pose: Pose = restPose(); private s = 0; private next = 0; private wait = 0; private beat = 0; private finish = 0; private frameT = 0; private slow = 0; private prev = new THREE.Vector3(); private boardYaw = 0; private offTime = 0; private emitAcc = 0;
   private look = 0; private mood = 0; auto = false;
 
   constructor(canvas: HTMLCanvasElement) {
@@ -34,39 +37,49 @@ export class Game {
   async boot(force?: Tier) {
     const gl = this.renderer.getContext() as WebGL2RenderingContext, saved = store.get('detail') as Tier | null; this.q = quality(force ?? saved ?? detectTier(gl));
     const bar = document.querySelector<HTMLElement>('.bar i')!, msg = $('loadmsg'), step = (f: number, w: string) => { bar.style.width = `${f * 100}%`; msg.textContent = w; };
-    const rigP = RiderRig.load(new URL('models/rider.json', document.baseURI).href); await document.fonts.load('60px Shrikhand').catch(() => {});
-    this.world = await World.load(this.renderer, this.q, step); const w = this.world; this.rig = await rigP;
+    this.look = Math.max(0, CREW.findIndex((c) => c.id === store.get('rider'))); await document.fonts.load('60px Shrikhand').catch(() => {}); const rigP = loadRig(CREW[this.look], this.q);
+    this.world = await World.load(this.renderer, this.q, step); const w = this.world; this.rig = await rigP; this.rigs.set(CREW[this.look].id, this.rig);
     this.post = new Post(this.renderer, this.q); this.drone = new Drone(w.field); this.phys = new RiderPhysics(w.field, w.forest); this.tracks = new Tracks(w.terrain, this.q.trackSize); this.spray = new Spray(this.q.spray); this.flakes = new Flakes(this.q.detail ? 2600 : 900);
-    this.pivot.add(this.rig.root); this.rig.root.position.y = -.85; this.pivot.position.y = .85; this.holder.add(this.pivot); w.scene.add(this.holder, this.ribbon.mesh, this.hoops.group, this.spray.mesh, this.flakes.points); this.ribbon.mesh.visible = false;
+    this.holder.add(this.pivot); w.scene.add(this.holder, this.ribbon.mesh, this.hoops.group, this.spray.mesh, this.flakes.points); this.ribbon.mesh.visible = false;
     this.planner = new Planner(this.renderer.domElement, this.drone, w.field); this.planner.onChange = () => this.planChanged();
-    this.look = store.get('rider') === 'lila' ? 1 : 0; this.mood = clamp(+(store.get('light') ?? 0) || 0, 0, MOODS.length - 1); this.rig.wear(LOOKS[this.look], w.snow); if (this.mood) w.setMood(MOODS[this.mood]);
-    this.wire(); this.resize(); addEventListener('resize', () => this.resize()); step(1, 'Ready'); this.toTitle(true);
+    this.mood = clamp(+(store.get('light') ?? 0) || 0, 0, MOODS.length - 1); this.mount(this.rig); if (this.mood) w.setMood(MOODS[this.mood]);
+    this.wire(); this.resize(); addEventListener('resize', () => this.resize()); step(.94, 'Waxing five boards'); await this.warm(); step(1, 'Ready'); this.gate();
     this.renderer.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); $('loadmsg').textContent = 'The graphics chip reset. Reload the page to ride again.'; this.show('load'); this.lost = true; });
-    let last = performance.now(); const loop = (now: number) => { if (this.lost) return; requestAnimationFrame(loop); if (this.manualClock) return; const dt = Math.min(.05, (now - last) / 1000); last = now; this.adapt(dt); this.frame(dt); }; requestAnimationFrame(loop);
+    let last = performance.now(); const loop = (now: number) => { if (this.lost) return; requestAnimationFrame(loop); if (this.manualClock) return; const raw = (now - last) / 1000; last = now; this.adapt((now - this.lastRaw) / 1000); this.lastRaw = now; this.frame(this.pacer.step(raw)); }; requestAnimationFrame(loop);
     document.addEventListener('visibilitychange', () => { if (document.hidden && this.screen === 'ride') this.pause(); });
   }
   private lost = false; manualClock = false;
 
+  /** Draws one frame of everything behind the splash, so nothing stutters the first time it appears. */
+  private async warm() {
+    const gap = () => new Promise((r) => setTimeout(r)); this.phys.reset(0, 104, 0, 0); this.planner.strokes = [inventRoute(this.world.field, this.world.forest, 7)]; this.planner.dirty = true; this.commit(); this.show('load'); await gap();
+    this.burst(40); for (const s of ['chase', 'plan', 'title'] as const) { this.drone.go(s, .001); this.drone.update(.02, this.phys, this.route, 0); this.draw(); await gap(); }
+    this.planner.clear(); this.toTitle(true); this.show('load'); this.post.final.uniforms.fade.value = 0;
+  }
+  /** The first tap also unlocks sound, which browsers only allow after a touch. */
+  private gate() { const l = $('load'); l.classList.add('ready'); const stop = snowfall($<HTMLCanvasElement>('fall')); l.onclick = () => { l.onclick = null; this.sound.start(); this.sound.super(); this.sound.hello(CREW[this.look].voice); l.classList.add('out'); this.toTitle(true); setTimeout(() => { stop(); l.classList.remove('out', 'ready'); }, 700); }; void this.fetchCrew(); }
+  private async fetchCrew() { for (const c of CREW) if (!this.rigs.has(c.id)) { try { const r = await loadRig(c, this.q); if (!this.rigs.has(c.id)) this.rigs.set(c.id, r); } catch (e) { console.warn(c.id, e); } await new Promise((r) => setTimeout(r, 120)); } }
+
   private wire() {
     if (isTouch()) document.body.classList.add('touch'); addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') document.body.classList.add('touch'); this.sound.start(); }, true);
-    this.input = new Input($('pad'), $('knob'), $('zone'), $('bJump'), $('bGrab')); this.input.onPress = (k) => { this.sound.start(); if (/^(Key[WASDE]|Arrow)/.test(k) && this.screen === 'ride') document.body.classList.remove('touch'); if (k === 'Escape' || k === 'KeyP') { if (this.screen === 'ride') this.pause(); else if (this.screen === 'pause') this.resume(); } else if (k === 'KeyR' && this.route && ['ride', 'pause', 'done'].includes(this.screen)) this.start(); else if (k === 'KeyC') this.drone.view ^= 1; else if (k === 'KeyM') this.toggleSound(); };
+    this.input = new Input($('pad'), $('knob'), $('zone'), $('bJump'), $('bGrab')); this.input.onPress = (k) => { this.sound.start(); if (/^(Key[WASDE]|Arrow)/.test(k) && this.screen === 'ride') document.body.classList.remove('touch'); if (k === 'Escape' || k === 'KeyP') { if (this.screen === 'ride') this.pause(); else if (this.screen === 'pause') this.resume(); } else if (k === 'KeyR' && this.route && ['ride', 'pause', 'done'].includes(this.screen)) this.start(); else if (k === 'KeyF') this.supermove(); else if (k === 'KeyC') this.drone.view ^= 1; else if (k === 'KeyM') this.toggleSound(); };
     const on = (id: string, f: () => void) => $(id).addEventListener('click', () => { this.sound.tap(); f(); });
     const picks = (id: string, list: string[], cur: () => number, set: (i: number) => void) => { const box = $(id); list.forEach((n, i) => { const b = document.createElement('button'); b.textContent = n; b.setAttribute('aria-pressed', String(i === cur())); b.onclick = () => { this.sound.tap(); set(i); [...box.children].forEach((c, k) => c.setAttribute('aria-pressed', String(k === i))); }; box.append(b); }); };
-    picks('riders', LOOKS.map((l) => l.name), () => this.look, (i) => { this.look = i; store.set('rider', LOOKS[i].id); this.rig.wear(LOOKS[i], this.world.snow); });
+    const box = $('riders'); CREW.forEach((c, i) => { const b = document.createElement('button'), im = new Image(), n = document.createElement('span'); im.src = `./art/${c.id}.webp`; im.alt = ''; im.draggable = false; n.textContent = c.name; b.append(im, n); b.onclick = () => { this.sound.tap(); void this.pick(i); }; box.append(b); }); this.card();
+    for (const id of ['bTune', 'bMusic']) on(id, () => { this.sound.tune(!this.sound.musicOn); store.set('music', this.sound.musicOn ? '1' : '0'); this.tuneLabel(); }); this.sound.musicOn = store.get('music') !== '0'; this.tuneLabel(); addEventListener('click', () => this.sound.start(), true); // iPhones unlock sound on the lift, not the press
+    $('bSuper').addEventListener('pointerdown', (e) => { e.preventDefault(); this.supermove(); });
     picks('moods', MOODS.map((m) => m.label), () => this.mood, (i) => { this.mood = i; store.set('light', String(i)); this.world.setMood(MOODS[i]); });
     on('bDraw', () => this.toPlan(true)); on('bQuick', () => this.surprise()); on('bBack', () => this.toTitle()); on('bUndo', () => this.planner.undo()); on('bClear', () => this.planner.clear()); on('bAuto', () => this.complete()); on('bRide', () => this.commit());
     on('bPause', () => this.pause()); on('bResume', () => this.resume()); on('bRetry', () => this.start()); on('bAgain', () => this.start()); on('bNew', () => this.toPlan(true)); on('bNew2', () => this.toPlan(true)); on('bSound', () => this.toggleSound());
     const names: Tier[] = ['low', 'medium', 'high', 'ultra'], label = () => ($('bQual').textContent = `Detail: ${this.q.tier}`); label(); on('bQual', () => { store.set('detail', names[(names.indexOf(this.q.tier) + 1) % 4]); $('bQual').textContent = `Detail: ${store.get('detail')}. Tap here to reload`; $('bQual').onclick = () => location.reload(); });
   }
+  private tuneLabel() { const m = this.sound.musicOn; $('bMusic').textContent = `Music: ${m ? 'on' : 'off'}`; $('bTune').setAttribute('aria-pressed', String(m)); }
+  private card() { const c = CREW[this.look], w = $('who'), b = document.createElement('b'); b.textContent = c.move.name; w.replaceChildren(`${c.line}. Supermove: `, b); [...$('riders').children].forEach((e, k) => e.setAttribute('aria-pressed', String(k === this.look))); }
   private toggleSound() { this.sound.mute(!this.sound.muted); $('bSound').textContent = `Sound: ${this.sound.muted ? 'off' : 'on'}`; }
-  private show(s: Screen) { this.screen = s; document.body.dataset.screen = s; }
-  private resize() { const w = innerWidth, h = innerHeight, r = Math.min(devicePixelRatio, this.q.maxPixelRatio) * this.scale; this.renderer.setPixelRatio(r); this.renderer.setSize(w, h, false); this.post.setSize(Math.max(2, Math.round(w * r)), Math.max(2, Math.round(h * r))); this.drone.cam.aspect = w / h; this.flakes.set(this.world.mood.flakes, h * r); }
-  /** Trades resolution for smoothness, never the other way round, and climbs back when there is room. */
-  private adapt(dt: number) {
-    if (document.hidden) return; this.times.push(dt); if (this.times.length < 45) return; const t = [...this.times].sort((a, b) => a - b)[22]; this.times.length = 0; const s = this.scale;
-    if (t > 1 / 48 && s > .5) this.scale = Math.max(.5, s * (t > 1 / 30 ? .78 : .9)); else if (t < 1 / 58 && s < 1 && ++this.calm > 5) { this.scale = Math.min(1, s * 1.08); this.calm = 0; } if (t > 1 / 56) this.calm = 0; if (Math.abs(this.scale - s) > .01) this.resize();
-  }
-  private calm = 0;
+  private show(s: Screen) { this.screen = s; if (s !== 'load') this.sound.music?.set(s); document.body.dataset.screen = s; }
+  private resize() { const w = innerWidth, h = innerHeight, r = Math.min(devicePixelRatio, this.q.maxPixelRatio) * this.gov.scale; this.post.final.uniforms.sharp.value = this.gov.level ? .12 + this.gov.level * .02 : 0; this.renderer.setPixelRatio(r); this.renderer.setSize(w, h, false); this.post.setSize(Math.max(2, Math.round(w * r)), Math.max(2, Math.round(h * r))); this.drone.cam.aspect = w / h; this.flakes.set(this.world.mood.flakes, h * r); }
+  private lastRaw = 0;
+  private adapt(raw: number) { if (document.hidden || this.frameT < 1) return; if (this.gov.feed(raw)) { store.set('pace', String(this.gov.level)); this.resize(); } }
 
   toTitle(first = false) { this.planner.active = false; this.ribbon.mesh.visible = false; this.hoops.clear(); if (this.route) this.unroute(); this.phys.reset(0, 104, -Math.PI / 2 + .30, 0); this.show('title'); this.drone.go('title', first ? .001 : 2.2); }
   private unroute() { this.route = null; this.world.field.setKickers([]); this.world.forest.clearAlong(null); this.world.rebakeSun(); }
@@ -83,7 +96,7 @@ export class Game {
   /** Locks the line in: shapes the jumps, clears the trees, hangs the hoops. */
   commit() { if (this.planner.length < 260) return; const r = new Route(this.planner.points, this.world.field); r.dress(); this.route = r; this.world.forest.clearAlong(r.distanceField()); this.world.rebakeSun(); this.ribbon.set(r.pts, (x, z, o) => this.world.field.normal(x, z, o)); this.planner.active = false; this.start(); }
   start() {
-    const r = this.route!; this.hoops.set(r); this.hoops.state(0, 1); this.score = new Score(r.hoops.length, r.length); this.score.toast = (t) => this.toast(t); this.s = 0; this.next = 0; this.finish = 0; this.offTime = 0; this.wait = 3.3; this.beat = 4; this.slow = 0; const p = r.point(4), d = r.dir(4); this.phys.reset(p.x, p.z, Math.atan2(d.x, d.z), 0); this.prev.copy(p); this.tracks.reset(); this.ribbon.widen(0); this.ribbon.from(-10); this.input.release();
+    const r = this.route!; this.hoops.set(r); this.hoops.state(0, 1); this.score = new Score(r.hoops.length, r.length); this.score.toast = (t) => this.toast(t); this.s = 0; this.next = 0; this.finish = 0; this.offTime = 0; this.wait = 3.3; this.beat = 4; this.slow = 0; const p = r.point(4), d = r.dir(4); this.charges = 3; this.pips(); this.phys.reset(p.x, p.z, Math.atan2(d.x, d.z), 0); this.prev.copy(p); this.tracks.reset(); this.ribbon.widen(0); this.ribbon.from(-10); this.input.release();
     $('toasts').replaceChildren(); $('count').textContent = ''; $('hAll').textContent = ` / ${r.hoops.length} hoops`; $('hGot').textContent = '0'; $('keys').classList.remove('gone'); $('tips').classList.remove('gone'); this.show('ride'); this.drone.go('chase', 2.6);
   }
   pause() { if (this.screen !== 'ride') return; this.input.release(); this.show('pause'); } resume() { if (this.screen === 'pause') this.show('ride'); }
@@ -96,7 +109,8 @@ export class Game {
     if (live) this.ride(gdt); else if (this.screen === 'done') { this.finish += gdt; this.phys.update(gdt, { x: .55 * Math.max(0, 1 - this.finish), y: -1, jump: false, grab: false }); this.phys.events.length = 0; }
     if (gdt > 0) { this.animate(gdt); this.snow(gdt); this.hoops.update(gdt); this.spray.update(gdt); }
     if (!paused) this.drone.update(dt, this.phys, this.route, this.s); this.sound.ride(this.phys.speed, this.phys.edge, this.phys.skid, this.phys.grounded, live || this.screen === 'done');
-    if (render) this.draw();
+    this.sound.music?.energy(live ? this.score.combo / 12 : 0); this.sound.music?.hang(live && !!this.phys.super && this.phys.super.u < .86);
+    if (render && this.screen !== 'load') this.draw();
   }
 
   private ride(dt: number) {
@@ -104,14 +118,15 @@ export class Game {
     if (this.wait > 0) { this.wait -= dt; const b = Math.ceil(this.wait); if (b !== this.beat && b <= 3) { this.beat = b; const e = $('count'); e.textContent = b > 0 ? String(b) : 'Drop!'; e.classList.remove('hit'); void e.offsetWidth; e.classList.add('hit'); this.sound.tick(b <= 0); } if (this.wait > 0) return; p.vel.addScaledVector(r.dir(4), 6.5); }
     const c = this.auto ? this.pilot() : this.input.read(); this.prev.copy(p.pos); p.update(dt, c);
     for (const e of p.events) {
-      if (e.type === 'pop') this.sound.pop(e.charge); else if (e.type === 'land') { this.sound.land(e.impact); this.score.land(e.air, e.spins, e.flips, e.grab, e.clean); this.drone.kick(clamp(e.impact / 16)); this.burst(Math.min(60, 10 + e.impact * 5)); } else if (e.type === 'skim') this.score.skim();
+      if (e.type === 'pop') this.sound.pop(e.charge); else if (e.type === 'super') { this.sound.super(); this.drone.kick(.35); this.burst(80); this.slow = .8; } else if (e.type === 'land' && e.super) { this.sound.land(14); this.sound.cheer(); this.score.super(e.super, e.air); this.drone.kick(.6); this.burst(110); this.slow = 0; } else if (e.type === 'land') { this.sound.land(e.impact); this.score.land(e.air, e.spins, e.flips, e.grab, e.clean); this.drone.kick(clamp(e.impact / 16)); this.burst(Math.min(60, 10 + e.impact * 5)); } else if (e.type === 'skim') this.score.skim();
       else if (e.type === 'bail') { this.score.bail(e.why); this.sound.crash(); this.drone.kick(.9); this.burst(90); if (this.next < r.hoops.length) this.hoops.state(this.next, 1); }
     }
     p.events.length = 0;
-    const n = r.nearest(p.pos.x, p.pos.z, this.s); if (n.d < 60) this.s = Math.max(this.s - 4, n.s); this.score.tick(dt, n.d, p.speed, p.edge, p.grounded, p.bail <= 0);
+    if (p.super) this.slow = Math.max(this.slow, p.super.u < .82 ? .65 : 0);
+    const n = r.nearest(p.pos.x, p.pos.z, this.s); p.powder = smooth(3, 16, n.d); if (n.d < 60) this.s = Math.max(this.s - 4, n.s); this.score.tick(dt, n.d, p.speed, p.edge, p.grounded, p.bail <= 0);
     if (p.bail > 1.9 || n.d > 75 && (this.offTime += dt) > 2.5) this.rescue(n.d > 75); else if (n.d <= 75) this.offTime = 0;
     this.gates(); this.ribbon.from(this.s - 26); this.hud(n.d);
-    if (this.score.time > 14) { $('keys').classList.add('gone'); $('tips').classList.add('gone'); };
+    if (this.score.time > 11) { $('keys').classList.add('gone'); $('tips').classList.add('gone'); };
     if (this.s > r.length - 9) this.end();
   }
   private rescue(lost: boolean) { const r = this.route!, s = clamp(this.s + 2, 4, r.length - 40), q = r.point(s), d = r.dir(s + 4); if (lost) { this.score.miss(); this.toast({ text: 'Back to your line' }); } this.phys.reset(q.x, q.z, Math.atan2(d.x, d.z), 8); this.tracks.lift(); this.offTime = 0; this.drone.go('title', 0); this.drone.go('chase', .9); }
@@ -124,7 +139,8 @@ export class Game {
     }
   }
   private pass(perfect: boolean) { this.hoops.state(this.next, 2); this.score.hoop(perfect); this.sound.hoop(this.score.combo, perfect); $('hGot').textContent = String(this.score.hoops); const f = this.phys.vel.clone().normalize(); if (this.phys.speed < 30) this.phys.vel.addScaledVector(f, perfect ? 1.6 : 1); this.pulse = 1; if (this.route!.hoops[this.next].air) this.slow = .75; this.hoops.state(++this.next, 1); }
-  private missed() { this.hoops.state(this.next, 3); this.score.miss(); this.sound.miss(); this.hoops.state(++this.next, 1); }
+  /** A hoop you sail over mid Supermove still counts. */
+  private missed() { if (this.phys.super) return this.pass(false); this.hoops.state(this.next, 3); this.score.miss(); this.sound.miss(); this.hoops.state(++this.next, 1); }
   private pulse = 0;
   private end() { const r = this.score.result('powder-rush:best'); while (this.next < this.route!.hoops.length) this.hoops.state(this.next++, 3); this.sound.finish(); this.finish = 0; this.drone.go('finish', 1.8); this.show('done');
     $('grade').textContent = r.grade; $('dScore').textContent = r.score.toLocaleString('en-US'); $('dBest').textContent = r.isBest ? 'New personal best' : `Personal best ${r.best.toLocaleString('en-US')}`; const m = Math.floor(r.time / 60), sec = String(Math.floor(r.time % 60)).padStart(2, '0');
@@ -136,19 +152,29 @@ export class Game {
   /** Test pilot: steers for the line ahead. Also handy for demos. */
   private pilot() { const p = this.phys, r = this.route!, look = r.point(this.s + 7 + p.speed * .62), want = Math.atan2(look.x - p.pos.x, look.z - p.pos.z); let e = want - p.yaw; e = Math.atan2(Math.sin(e), Math.cos(e)); const k = r.kickers.some((q) => { const d = (p.pos.x - q.x) * q.dirX + (p.pos.z - q.z) * q.dirZ; return d > -16 && d < -1.2 && Math.hypot(p.pos.x - q.x, p.pos.z - q.z) < 18; }); return { x: p.grounded ? clamp(-e * 2.6, -1, 1) : this.trickX, y: p.grounded ? (p.speed > 24 && Math.abs(e) > .3 ? -.6 : Math.abs(e) < .1 ? 1 : 0) : 0, jump: k, grab: !p.grounded && p.airTime > .3 }; }
   trickX = 0;
+  /** One button, one huge trick. Three a run. */
+  supermove() {
+    if (this.screen !== 'ride' || this.wait > 0 || this.charges <= 0 || !this.route) return; const a = this.route.point(this.s + 38), p = this.phys, aim = new THREE.Vector3(a.x - p.pos.x, 0, a.z - p.pos.z).normalize();
+    if (p.startSuper(CREW[this.look].move, aim)) {  $('tips').classList.add('gone'); $('keys').classList.add('gone'); this.charges--; this.pips(); }
+  }
+  private pips() { $('bSuper').style.setProperty('--n', String(this.charges)); $('bSuper').classList.toggle('empty', !this.charges); $('bSuper').setAttribute('aria-label', `Supermove, ${this.charges} left`); [...$('pips').children].forEach((c, i) => c.classList.toggle('on', i < this.charges)); }
+  private mount(r: Rig) { this.rig = r; this.pivot.clear(); this.pivot.add(r.root); r.root.position.y = -r.pivot; this.pivot.position.y = r.pivot; r.wear(CREW[this.look], this.world.snow); this.drone.tall = r.tall; }
+  private async pick(i: number) {
+    this.look = i; const c = CREW[i]; store.set('rider', c.id); this.card(); let r = this.rigs.get(c.id); if (!r) { try { r = await loadRig(c, this.q); } catch (e) { console.error(e); return; } this.rigs.set(c.id, r); } if (this.look === i) { this.mount(r); this.sound.hello(c.voice); }
+  }
 
   private animate(dt: number) {
     const p = this.phys, o = this.pose, idle = this.screen === 'title' || this.screen === 'plan', live = this.screen === 'ride' || this.screen === 'pause';
-    Object.assign(o, { edge: p.edge * clamp(p.speed / 9), crouch: idle ? .12 : .20 + p.crouch + smooth(6, 26, p.speed) * .14, steer: -p.edge, speed: p.speed, tuck: p.tuck * smooth(5, 15, p.speed), brake: p.brake, air: p.grounded ? 0 : smooth(.05, .25, p.airTime), airTime: p.airTime, grab: !p.grounded && p.airTime > .12 && (this.auto ? true : this.input.read().grab) ? 1 : 0, spin: p.spinRate, flip: p.flipRate, impact: p.impact, bail: p.bail > 0 && p.bail < 1.7 ? 1 : 0, cheer: this.screen === 'done' && this.finish > .9 ? 1 : 0, idle: idle ? 1 : 0, switchStance: p.switchStance });
+    Object.assign(o, { edge: p.edge * clamp(p.speed / 9), crouch: idle ? .12 : .20 + p.crouch + smooth(6, 26, p.speed) * .14, steer: -p.edge, speed: p.speed, tuck: p.tuck * smooth(5, 15, p.speed), brake: p.brake, air: p.grounded ? 0 : smooth(.05, .25, p.airTime), airTime: p.airTime, grab: !p.grounded && p.airTime > .12 && (this.auto ? true : this.input.read().grab) ? 1 : 0, spin: p.spinRate, flip: p.flipRate, impact: p.impact, bail: p.bail > 0 && p.bail < 1.7 ? 1 : 0, cheer: this.screen === 'done' && this.finish > .9 ? 1 : 0, idle: idle ? 1 : 0, switchStance: p.switchStance, load: p.load }); if (p.super) o.crouch = .8;
     if (live && this.wait > 0) o.crouch = .18 + .25 * smooth(1.2, 0, this.wait);
     this.rig.update(dt, o);
     // board frame: up from the snow, nose from heading, then edge angle about the rail
     const brakeYaw = p.brake * 1.15 * (p.edge >= 0 ? -1 : 1) * (p.grounded ? 1 : 0); this.boardYaw = damp(this.boardYaw, brakeYaw, 8, dt); const yaw = p.yaw + p.spin + this.boardYaw + (p.switchStance ? Math.PI : 0), up = p.up, f = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)).projectOnPlane(up).normalize(), right = new THREE.Vector3().crossVectors(f, up);
     const m = new THREE.Matrix4().makeBasis(f, up, right), q = new THREE.Quaternion().setFromRotationMatrix(m), sw = p.switchStance ? -1 : 1, lean = (p.edge * smooth(1, 14, p.speed) * .62 + p.brake * .38 * (p.edge >= 0 ? 1 : -1)) * sw * (p.grounded ? 1 : .3);
-    this.holder.position.copy(p.pos); this.holder.quaternion.identity();
-    const flipAxis = new THREE.Vector3(Math.sin(p.yaw), 0, Math.cos(p.yaw)).projectOnPlane(up).normalize().cross(up), fq = new THREE.Quaternion().setFromAxisAngle(flipAxis, p.flip); this.pivot.quaternion.copy(fq).multiply(q).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), lean));
+    const H = this.rig.pivot, W = this.rig.rail; this.holder.position.copy(p.pos); this.holder.quaternion.identity();
+    const flipAxis = new THREE.Vector3(Math.sin(p.yaw), 0, Math.cos(p.yaw)).projectOnPlane(up).normalize().cross(up), fq = new THREE.Quaternion().setFromAxisAngle(flipAxis, p.flip); this.pivot.quaternion.copy(fq); if (p.roll) this.pivot.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(f, p.roll)); this.pivot.quaternion.multiply(q).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), lean));
     // keep the working edge on the snow while the body pivots above it
-    const pivotH = p.bail > 0 ? .45 : .85, off = new THREE.Vector3(0, .85, 0).applyQuaternion(q), a = Math.abs(lean), tilt = new THREE.Vector3(0, -.85, Math.sign(lean) * .128).applyAxisAngle(new THREE.Vector3(1, 0, 0), lean), foot = new THREE.Vector3(0, -tilt.y - .85, Math.sign(lean) * .128 * (a > .02 ? 1 : 0) - tilt.z * (a > .02 ? 1 : 0));
+    const pivotH = p.bail > 0 ? H * .55 : H, off = new THREE.Vector3(0, H, 0).applyQuaternion(q), a = Math.abs(lean), tilt = new THREE.Vector3(0, -H, Math.sign(lean) * W).applyAxisAngle(new THREE.Vector3(1, 0, 0), lean), foot = new THREE.Vector3(0, -tilt.y - H, Math.sign(lean) * W * (a > .02 ? 1 : 0) - tilt.z * (a > .02 ? 1 : 0));
     if (p.grounded && p.bail <= 0) this.pivot.position.copy(off).add(foot.applyQuaternion(q)); else this.pivot.position.set(0, pivotH, 0).lerp(off, p.bail > 0 ? 0 : 1); this.pivot.position.y += .012 - (p.grounded ? .045 * clamp(p.speed / 8) : 0) * (1 - a);
     this.holder.updateMatrixWorld(true);
   }

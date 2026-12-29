@@ -20,9 +20,9 @@ export class World {
   static async load(renderer: THREE.WebGLRenderer, q: Quality, progress: (f: number, what: string) => void) {
     let done = 0; const total = 11, tick = (w: string) => progress(++done / total * .8, w);
     const bin = async (p: string) => { const r = await fetch(url(p)); if (!r.ok) throw new Error(`${p}: ${r.status}`); const b = await r.arrayBuffer(); tick('Shaping the mountain'); return b; };
-    const L = new THREE.TextureLoader(), an = Math.min(q.detail ? 8 : 2, renderer.capabilities.getMaxAnisotropy());
+    const L = new THREE.TextureLoader(), an = Math.min(q.aniso, renderer.capabilities.getMaxAnisotropy());
     const tex = async (p: string, wrap: boolean, srgb = false, flip = false) => {
-      const t = await L.loadAsync(url(p)); t.flipY = flip; t.wrapS = t.wrapT = wrap ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping; t.anisotropy = an; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.needsUpdate = true; tick('Laying down fresh snow'); return t;
+      const t = await L.loadAsync(url(p)); t.flipY = flip; t.wrapS = t.wrapT = wrap ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping; t.anisotropy = /noise|mask|vista/.test(p) ? 1 : an; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.needsUpdate = true; tick('Laying down fresh snow'); return t;
     };
     const [hp, hv, normal, mask, vistaNormal, snow, wind, rock, noise, branch] = await Promise.all([
       bin('terrain/height.png'), bin('terrain/vista.png'), tex('terrain/normal.jpg', false), tex('terrain/mask.jpg', false), tex('terrain/vista_normal.jpg', false),

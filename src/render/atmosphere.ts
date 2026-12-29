@@ -23,7 +23,7 @@ export const U = {
   uHaze: { value: 1 }, uTime: { value: 0 }, uInvView: { value: new THREE.Matrix4() }, uCam: { value: new THREE.Vector3() },
   uSunMap: { value: empty as THREE.Texture }, uSunMapVista: { value: empty as THREE.Texture },
   uNear: { value: new THREE.Vector4(0, 0, 0, 90) }, // near-shadow centre xyz, radius
-  uNoise: { value: empty as THREE.Texture }, uCloud: { value: .5 },
+  uNoise: { value: empty as THREE.Texture }, uCloud: { value: .5 }, uAmb: { value: 1 }, uClear: { value: 3 },
 };
 export type AtmosUniforms = typeof U;
 
@@ -65,7 +65,7 @@ float bakedSun(vec3 p){
 `;
 
 /** Gives a stock three.js material our sun visibility and aerial perspective. */
-export function atmospheric<T extends THREE.Material>(mat: T, edit?: (s: THREE.WebGLProgramParametersWithUniforms) => void, key = ''): T {
+export function atmospheric<T extends THREE.Material>(mat: T, edit?: (s: THREE.WebGLProgramParametersWithUniforms) => void, key = '', lightweight = false): T {
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U);
     s.vertexShader = s.vertexShader
@@ -78,6 +78,10 @@ export function atmospheric<T extends THREE.Material>(mat: T, edit?: (s: THREE.W
         'getDirectionalLightInfo( directionalLight, directLight ); directLight.color *= bakedSun(vAirPos);')
         .replaceAll('RE_Direct( directLight,', 'gSunLit = directLight.color; RE_Direct( directLight,'))
       .replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.rgb = applyAir(gl_FragColor.rgb, vAirPos);');
+    // Snow, trees and rock read the sky from a formula. Eight cube lookups a pixel for the same soft light is what phones choke on.
+    if (lightweight) s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_maps>', `{
+      vec3 wn = inverseTransformDirection(geometryNormal, viewMatrix), over = mix(uHorizon, uZenith, 0.50) * 0.80 + uGlow * 0.06 * max(dot(wn, uSunDir), 0.0), under = uSunCol * 0.085 + mix(uHorizon, uZenith, 0.5) * 0.40;
+      irradiance += PI * uAmb * mix(under, over, wn.y * 0.5 + 0.5); }`).replace('uniform vec3 uSunDir,', 'uniform float uAmb; uniform vec3 uSunDir,');
     edit?.(s);
   };
   mat.customProgramCacheKey = () => key || mat.type;
@@ -91,5 +95,5 @@ export function sunVector(m: Mood) {
 export function setMood(m: Mood) {
   U.uSunDir.value.copy(sunVector(m)); U.uSunCol.value.copy(v3(m.sun)).multiplyScalar(m.sunPower);
   U.uZenith.value.copy(v3(m.zenith)); U.uHorizon.value.copy(v3(m.horizon)); U.uGlow.value.copy(v3(m.glow));
-  U.uHaze.value = m.haze; U.uCloud.value = m.cloud;
+  U.uHaze.value = m.haze; U.uAmb.value = m.ambient; U.uCloud.value = m.cloud;
 }

@@ -1,16 +1,18 @@
 import { clamp } from './math';
+import { Music } from './music';
 
 /** All sound is synthesised: wind, edge on snow, and course chimes that climb a pentatonic scale with the combo. */
 export class Sound {
-  private ctx?: AudioContext; private out!: GainNode; private wind!: { g: GainNode; f: BiquadFilterNode }; private edge!: { g: GainNode; f: BiquadFilterNode }; private noise!: AudioBuffer; muted = false;
+  private ctx?: AudioContext; private out!: GainNode; private wind!: { g: GainNode; f: BiquadFilterNode }; private edge!: { g: GainNode; f: BiquadFilterNode }; private noise!: AudioBuffer; muted = false; music?: Music; musicOn = true;
   /** Must run inside a tap or key press. */
   start() {
     if (this.ctx) { void this.ctx.resume(); return; }
     try {
+      const nav = navigator as unknown as { audioSession?: { type: string } }; if (nav.audioSession) nav.audioSession.type = 'playback'; // play even with the mute switch on, like any game
       const c = this.ctx = new AudioContext(); this.out = c.createGain(); this.out.gain.value = this.muted ? 0 : .8; const comp = c.createDynamicsCompressor(); this.out.connect(comp).connect(c.destination);
       this.noise = c.createBuffer(1, c.sampleRate * 3, c.sampleRate); const d = this.noise.getChannelData(0); let b = 0; for (let i = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; b = b * .86 + w * .14; d[i] = w * .4 + b * 1.2; }
       const loop = (type: BiquadFilterType, hz: number, q: number) => { const s = c.createBufferSource(); s.buffer = this.noise; s.loop = true; const f = c.createBiquadFilter(); f.type = type; f.frequency.value = hz; f.Q.value = q; const g = c.createGain(); g.gain.value = 0; s.connect(f).connect(g).connect(this.out); s.start(0, Math.random() * 2); return { g, f }; };
-      this.wind = loop('bandpass', 420, .7); this.edge = loop('highpass', 1700, .4);
+      this.wind = loop('bandpass', 420, .7); this.edge = loop('highpass', 1700, .4); this.music = new Music(c, this.out, this.musicOn);
     } catch { this.ctx = undefined; }
   }
   mute(m: boolean) { this.muted = m; if (this.ctx) this.out.gain.setTargetAtTime(m ? 0 : .8, this.ctx.currentTime, .05); }
@@ -25,5 +27,15 @@ export class Sound {
   miss() { this.tone(196, 0, .25, .1, 'triangle'); this.tone(165, .1, .3, .1, 'triangle'); }
   pop(c: number) { this.burst(1300 + c * 900, .16, .3); } land(i: number) { this.burst(500 + i * 40, .22 + i * .02, clamp(.12 + i * .05, 0, .7)); this.tone(62, 0, .18, clamp(i * .04, 0, .4)); }
   crash() { this.burst(900, .7, .7); this.tone(48, 0, .4, .4); } tick(go: boolean) { this.tone(go ? 880 : 440, 0, go ? .5 : .16, .16, 'triangle'); } tap() { this.tone(620, 0, .07, .06, 'triangle'); }
+  super() { this.burst(5200, .9, .35); [0, 7, 12, 19, 24].forEach((n, i) => this.tone(196 * 2 ** (n / 12), i * .055, .8, .13, 'sawtooth')); }
+  cheer() { [12, 16, 19, 24].forEach((n, i) => this.tone(392 * 2 ** (n / 12), i * .05, .9, .11)); }
+  tune(on: boolean) { this.musicOn = on; this.music?.enable(on); }
+  /** Kids get a bright whistle, dogs say hello in their own voice. */
+  hello(v: 'kid' | 'big' | 'small' | 'mid') {
+    const c = this.ctx; if (!c) return; if (v === 'kid') { this.tone(880, 0, .16, .10); this.tone(1318, .10, .3, .10); return; }
+    const [hz, len, n] = v === 'big' ? [165, .20, 2] : v === 'mid' ? [270, .15, 2] : [430, .10, 3];
+    for (let i = 0; i < n; i++) { const t = c.currentTime + .03 + i * (len + .11), o = c.createOscillator(), f = c.createBiquadFilter(), g = c.createGain(), b = c.createBufferSource(), bg = c.createGain(); o.type = 'sawtooth'; o.frequency.setValueAtTime(hz * 1.1, t); o.frequency.linearRampToValueAtTime(hz * 1.9, t + len * .3); o.frequency.exponentialRampToValueAtTime(hz * .8, t + len); f.type = 'bandpass'; f.Q.value = 1.6; f.frequency.setValueAtTime(hz * 3, t); f.frequency.linearRampToValueAtTime(hz * 6, t + len * .3); f.frequency.linearRampToValueAtTime(hz * 2.5, t + len); b.buffer = this.noise; bg.gain.value = .5;
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.75, t + .012); g.gain.exponentialRampToValueAtTime(.001, t + len); o.connect(f); b.connect(bg).connect(f); f.connect(g).connect(this.out); o.start(t); o.stop(t + len); b.start(t, Math.random()); b.stop(t + len); }
+  }
   finish() { [0, 4, 7, 12, 16].forEach((n, i) => this.tone(392 * 2 ** (n / 12), i * .1, 1.2, .16)); }
 }

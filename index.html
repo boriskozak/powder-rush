@@ -5,19 +5,27 @@
 <title>Cleo &amp; Lila's Powder Rush</title>
 <meta name="claude:search" content="A 3D snowboarding game in the browser. Draw a route down a realistic snowy mountain, then ride it through hoops with carving, jumps, flips and grabs, scored with combos. Works with touch, keyboard and gamepad. Cinematic golden-hour alpine look. Also known as a snowboard game, downhill trick game or line-drawing racer.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<link rel="icon" href="./art/icon.png">
 <meta name="theme-color" content="#0e1b2b">
 <script type="module" src="/src/main.ts"></script>
 </head>
 <body data-screen="load">
 <canvas id="view" aria-label="Mountain view"></canvas>
 
-<section id="load"><p class="mark"><small>Cleo &amp; Lila’s</small>Powder Rush</p><div class="bar"><i></i></div><p id="loadmsg" role="status">Checking the snow</p></section>
+<section id="load">
+  <picture><source media="(orientation:portrait)" srcset="./art/splash-tall.webp"><img src="./art/splash-wide.webp" alt="Lila, Cleo, George, Ruby and Mo jumping on snowboards" fetchpriority="high"></picture>
+  <canvas id="fall" aria-hidden="true"></canvas>
+  <p class="mark"><small>Cleo &amp; Lila’s</small><span>Powder</span> <span>Rush</span></p>
+  <div id="boot"><div class="bar"><i></i></div><p id="loadmsg" role="status">Checking the snow</p></div>
+  <button class="go" id="bStart">Let’s ride</button>
+</section>
 
 <section id="title">
+  <button class="ico" id="bTune" aria-label="Music"><svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></svg></button>
   <h1 class="mark"><small>Cleo &amp; Lila’s</small>Powder Rush</h1>
   <div class="menu">
     <p class="lede">Draw a line down the mountain. Then ride it.</p>
-    <div class="pick" role="group" aria-label="Rider"><span>Rider</span><div id="riders"></div></div>
+    <div id="crew"><div id="riders" role="group" aria-label="Pick your rider"></div><p id="who" role="status"></p></div>
     <div class="pick" role="group" aria-label="Light"><span>Light</span><div id="moods"></div></div>
     <div class="row"><button class="go" id="bDraw">Draw your line</button><button class="alt" id="bQuick">Surprise me</button></div>
   </div>
@@ -41,11 +49,12 @@
   <p id="count" aria-live="assertive"></p>
   <button class="ico" id="bPause" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
   <div id="touch"><div id="zone"></div><div id="pad"><i id="knob"></i></div><button id="bGrab">Grab</button><button id="bJump">Jump</button></div>
-  <p id="tips">Slide your left thumb to carve. Hold Jump and let go to pop. In the air, slide to spin and flip.</p>
-  <p id="keys"><kbd>A</kbd><kbd>D</kbd> carve <kbd>W</kbd> tuck <kbd>S</kbd> brake <kbd>Space</kbd> hold, then release to pop <kbd>E</kbd> grab. In the air, steer to spin and flip.</p>
+  <button id="bSuper"><svg viewBox="0 0 24 24"><path d="M12 2l2.7 6.6 7.1.5-5.5 4.6 1.8 6.9L12 16.8l-6.1 3.8 1.8-6.9L2.2 9.1l7.1-.5z"/></svg><span>Super</span><i id="pips"><u></u><u></u><u></u></i></button>
+  <p id="tips">Slide your left thumb to carve. Hold Jump and let go to pop. Tap Super for your big trick. You get three a run.</p>
+  <p id="keys"><kbd>A</kbd><kbd>D</kbd> carve <kbd>W</kbd> tuck <kbd>S</kbd> brake <kbd>Space</kbd> hold, then release to pop <kbd>E</kbd> grab <kbd>F</kbd> Supermove, three a run. In the air, steer to spin and flip.</p>
 </section>
 
-<section id="pause"><div class="card"><h2>Paused</h2><div class="col"><button class="go" id="bResume">Keep riding</button><button class="alt" id="bRetry">Restart this line</button><button class="alt" id="bNew">Draw a new line</button><button class="alt" id="bSound">Sound: on</button><button class="alt" id="bQual">Detail: high</button></div></div></section>
+<section id="pause"><div class="card"><h2>Paused</h2><div class="col"><button class="go" id="bResume">Keep riding</button><button class="alt" id="bRetry">Restart this line</button><button class="alt" id="bNew">Draw a new line</button><button class="alt" id="bMusic">Music: on</button><button class="alt" id="bSound">Sound: on</button><button class="alt" id="bQual">Detail: high</button></div></div></section>
 
 <section id="done"><div class="card">
   <div class="head"><span id="grade">A</span><div><b id="dScore">0</b><p id="dBest"></p></div></div>

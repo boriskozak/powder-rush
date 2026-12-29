@@ -48,11 +48,12 @@ export class RouteRibbon {
 /** Inflatable course hoops with a lit inner rim. State drives colour: waiting, next, cleared, missed. */
 export class HoopSet {
   readonly group = new THREE.Group(); private rings?: THREE.InstancedMesh; private rims?: THREE.InstancedMesh; private st!: THREE.InstancedBufferAttribute; private pulse: number[] = [];
-  private mats: THREE.Material[]; private tube = new THREE.TorusGeometry(1, .085, 20, 72); private rim = new THREE.TorusGeometry(.905, .012, 8, 72);
+  private mats: THREE.Material[]; private tube = new THREE.TorusGeometry(1, .085, 14, 60); private rim = new THREE.TorusGeometry(.905, .012, 6, 60);
   constructor() {
     const head = (s: THREE.WebGLProgramParametersWithUniforms) => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float st; varying float vSt; varying vec2 vRing;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSt = st; vRing = uv;'); };
     const ring = atmospheric(new THREE.MeshStandardMaterial({ roughness: .42 }), (s) => {
-      head(s); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vSt; varying vec2 vRing;').replace('#include <map_fragment>', `
+      head(s); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vSt; varying vec2 vRing; uniform float uClear;').replace('#include <map_fragment>', `
+        { float dep = 1.0 / gl_FragCoord.w; if (dep < uClear && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) > smoothstep(uClear * 0.45, uClear, dep)) discard; } // see through anything between the drone and the rider
         float seg = fract(vRing.x * 12.0), band = step(0.5, seg), seam = smoothstep(0.02, 0.0, abs(seg - 0.5)) + smoothstep(0.02, 0.0, min(seg, 1.0 - seg));
         vec3 hot = vec3(0.98, 0.085, 0.13), sun = vec3(1.0, 0.34, 0.015); vec3 base = mix(vec3(0.93), mix(hot, sun, step(0.5, vSt) * step(vSt, 1.5)), band);
         if (vSt > 1.5) base = mix(vec3(0.93), vec3(0.03, 0.52, 0.42), band); if (vSt > 2.5) base = mix(vec3(0.42), vec3(0.20, 0.22, 0.26), band);
@@ -61,22 +62,24 @@ export class HoopSet {
     }, 'hoop');
     const rim = new THREE.ShaderMaterial({
       uniforms: U, vertexShader: 'attribute float st; varying float vSt; varying vec2 vR; varying vec3 vP; void main(){ vSt = st; vR = uv; vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.0); vP = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
-      fragmentShader: `precision highp float; varying float vSt; varying vec2 vR; varying vec3 vP; ${ATMOS_GLSL} void main(){ vec3 c = vSt < 0.5 ? vec3(1.6, 0.42, 0.40) : vSt < 1.5 ? vec3(5.2, 2.7, 0.8) * (0.75 + 0.5 * step(0.5, fract(vR.x * 24.0 - uTime * 1.6))) : vSt < 2.5 ? vec3(0.4, 3.0, 2.0) : vec3(0.08); gl_FragColor = vec4(applyAir(c, vP), 1.0); }`,
+      fragmentShader: `precision highp float; varying float vSt; varying vec2 vR; varying vec3 vP; uniform float uClear; ${ATMOS_GLSL} void main(){ { float dep = 1.0 / gl_FragCoord.w; if (dep < uClear && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) > smoothstep(uClear * 0.45, uClear, dep)) discard; } vec3 c = vSt < 0.5 ? vec3(1.6, 0.42, 0.40) : vSt < 1.5 ? vec3(5.2, 2.7, 0.8) * (0.75 + 0.5 * step(0.5, fract(vR.x * 24.0 - uTime * 1.6))) : vSt < 2.5 ? vec3(0.4, 3.0, 2.0) : vec3(0.08); gl_FragColor = vec4(applyAir(c, vP), 1.0); }`,
     });
     this.mats = [ring, rim];
   }
-  set(route: Route) {
-    this.clear(); const n = route.hoops.length, mk = (g0: THREE.BufferGeometry, m: THREE.Material) => { const g = g0.clone(); g.setAttribute('st', this.st); const q = new THREE.InstancedMesh(g, m, n); q.frustumCulled = false; this.group.add(q); return q; };
-    this.st = new THREE.InstancedBufferAttribute(new Float32Array(n), 1); this.rings = mk(this.tube, this.mats[0]); this.rims = mk(this.rim, this.mats[1]); this.rings.castShadow = this.rings.receiveShadow = true;
-    this.pulse = new Array(n).fill(0); this.route = route; route.hoops.forEach((_, i) => this.place(i, 1));
+  /** `ahead` hoops are drawn in front of the next one; the rest of the course waits out of sight. */
+  set(route: Route, ahead = 7) {
+    this.clear(); this.route = route; const n = route.hoops.length; this.win = Math.min(n, ahead + 3); this.val = new Array(n).fill(0); this.pulse = new Array(n).fill(0); this.next = 0;
+    const mk = (g0: THREE.BufferGeometry, m: THREE.Material) => { const g = g0.clone(); g.setAttribute('st', this.st); const q = new THREE.InstancedMesh(g, m, this.win); q.frustumCulled = false; q.renderOrder = 1; this.group.add(q); return q; };
+    this.st = new THREE.InstancedBufferAttribute(new Float32Array(this.win), 1); this.rings = mk(this.tube, this.mats[0]); this.rims = mk(this.rim, this.mats[1]); this.rings.castShadow = this.rings.receiveShadow = true; this.fill();
   }
-  private route?: Route;
-  private place(i: number, k: number) {
-    const h = this.route!.hoops[i], m = new THREE.Matrix4(), q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), h.dir), s = h.radius * k;
-    m.compose(h.pos, q, new THREE.Vector3(s, s, s)); this.rings!.setMatrixAt(i, m); this.rims!.setMatrixAt(i, m); this.rings!.instanceMatrix.needsUpdate = this.rims!.instanceMatrix.needsUpdate = true;
+  private route?: Route; private val: number[] = []; private win = 0; private next = 0;
+  private fill() {
+    if (!this.route || !this.rings || !this.rims) return; const first = Math.max(0, Math.min(this.next - 2, this.val.length - this.win)), m = new THREE.Matrix4(), q = new THREE.Quaternion(), z = new THREE.Vector3(0, 0, 1), sc = new THREE.Vector3();
+    for (let k = 0; k < this.win; k++) { const i = first + k, h = this.route.hoops[i]; m.compose(h.pos, q.setFromUnitVectors(z, h.dir), sc.setScalar(h.radius * (1 + .16 * Math.sin(this.pulse[i] * Math.PI)))); this.rings.setMatrixAt(k, m); this.rims.setMatrixAt(k, m); this.st.setX(k, this.val[i]); }
+    this.rings.instanceMatrix.needsUpdate = this.rims.instanceMatrix.needsUpdate = this.st.needsUpdate = true;
   }
   /** 0 waiting, 1 next, 2 cleared, 3 missed */
-  state(i: number, s: 0 | 1 | 2 | 3) { if (i < 0 || i >= this.st.count) return; this.st.setX(i, s); this.st.needsUpdate = true; if (s === 2) this.pulse[i] = 1; }
-  update(dt: number) { this.pulse.forEach((p, i) => { if (p > 0) { this.pulse[i] = Math.max(0, p - dt * 2.2); this.place(i, 1 + .16 * Math.sin(this.pulse[i] * Math.PI)); } }); }
-  clear() { for (const m of [this.rings, this.rims]) if (m) { this.group.remove(m); m.geometry.dispose(); m.dispose(); } this.rings = this.rims = undefined; this.pulse = []; }
+  state(i: number, s: 0 | 1 | 2 | 3) { if (i < 0 || i >= this.val.length) return; this.val[i] = s; if (s === 1) this.next = i; if (s === 2) this.pulse[i] = 1; this.fill(); }
+  update(dt: number) { let live = false; this.pulse.forEach((p, i) => { if (p > 0) { this.pulse[i] = Math.max(0, p - dt * 2.2); live = true; } }); if (live) this.fill(); }
+  clear() { for (const m of [this.rings, this.rims]) if (m) { this.group.remove(m); m.geometry.dispose(); m.dispose(); } this.rings = this.rims = undefined; this.pulse = []; this.val = []; this.route = undefined; }
 }

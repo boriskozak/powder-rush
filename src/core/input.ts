@@ -4,7 +4,7 @@ import { clamp } from './math';
 /** Merges keyboard, gamepad and on-screen controls into one set of board inputs. */
 export class Input {
   private keys = new Set<string>(); private stick = { x: 0, y: 0 }; private btn = { jump: false, grab: false };
-  onPress: (code: string) => void = () => {}; usedTouch = false; private padPrev = false;
+  onPress: (code: string) => void = () => {}; usedTouch = false; private padPrev = false; private padY = false;
   constructor(pad: HTMLElement, knob: HTMLElement, zone: HTMLElement, jump: HTMLElement, grab: HTMLElement) {
     addEventListener('keydown', (e) => { if (e.metaKey || e.ctrlKey || e.altKey) return; if (/^(Arrow|Space)/.test(e.code) && !(e.target as HTMLElement).closest?.('button')) e.preventDefault(); if (!e.repeat) { this.keys.add(e.code); this.onPress(e.code); } });
     addEventListener('keyup', (e) => this.keys.delete(e.code)); addEventListener('blur', () => this.release());
@@ -19,7 +19,7 @@ export class Input {
   read(): Controls {
     const k = (...c: string[]) => c.some((q) => this.keys.has(q)), c: Controls = { x: +k('KeyD', 'ArrowRight') - +k('KeyA', 'ArrowLeft') + this.stick.x, y: +k('KeyW', 'ArrowUp') - +k('KeyS', 'ArrowDown') + this.stick.y, jump: k('Space') || this.btn.jump, grab: k('KeyE', 'ShiftLeft', 'ShiftRight') || this.btn.grab };
     const p = navigator.getGamepads?.().find((q) => q?.connected && q.mapping === 'standard');
-    if (p) { const d = (v: number) => (Math.abs(v) < .14 ? 0 : v); c.x += d(p.axes[0]); c.y += p.buttons[7].value - p.buttons[6].value - (Math.abs(p.axes[1]) > .5 ? p.axes[1] : 0); c.jump ||= p.buttons[0].pressed; c.grab ||= p.buttons[2].pressed || p.buttons[1].pressed; const s = p.buttons[9].pressed; if (s && !this.padPrev) this.onPress('Escape'); this.padPrev = s; }
+    if (p) { const d = (v: number) => (Math.abs(v) < .14 ? 0 : v); c.x += d(p.axes[0]); c.y += p.buttons[7].value - p.buttons[6].value - (Math.abs(p.axes[1]) > .5 ? p.axes[1] : 0); c.jump ||= p.buttons[0].pressed; c.grab ||= p.buttons[2].pressed || p.buttons[1].pressed; const y = p.buttons[3].pressed; if (y && !this.padY) this.onPress('KeyF'); this.padY = y; const s = p.buttons[9].pressed; if (s && !this.padPrev) this.onPress('Escape'); this.padPrev = s; }
     c.x = clamp(c.x, -1, 1); c.y = clamp(c.y, -1, 1); return c;
   }
 }

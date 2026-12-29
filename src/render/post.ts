@@ -19,7 +19,7 @@ export class Post {
       c += (texture2D(t, vUv + vec2(px.x, 0.0)).rgb + texture2D(t, vUv - vec2(px.x, 0.0)).rgb + texture2D(t, vUv + vec2(0.0, px.y)).rgb + texture2D(t, vUv - vec2(0.0, px.y)).rgb) * 2.0;
       c += texture2D(t, vUv + px).rgb + texture2D(t, vUv - px).rgb + texture2D(t, vUv + vec2(px.x, -px.y)).rgb + texture2D(t, vUv + vec2(-px.x, px.y)).rgb; gl_FragColor = vec4(c / 16.0 * k, 1.0); }`, { t: { value: null }, px: { value: new THREE.Vector2() }, k: { value: 1 } }, true);
     this.final = m(/* glsl */`
-      varying vec2 vUv; uniform sampler2D t, b; uniform float exposure, blur, bloom, time, fade, sat; uniform vec2 centre, sun; uniform float sunVis, aspect;
+      varying vec2 vUv; uniform sampler2D t, b; uniform float exposure, blur, bloom, time, fade, sat; uniform vec2 centre, sun, px; uniform float sunVis, aspect, sharp;
       // filmic curve with a long shoulder so sunlit snow keeps its texture
       vec3 film(vec3 x){ x = max(x, 0.0); x *= 1.12; return (x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14); }
       float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
@@ -27,7 +27,9 @@ export class Post {
         vec2 d = vUv - centre; vec3 c = vec3(0.0); float dist = length(d * vec2(aspect, 1.0));
         float amt = blur * smoothstep(0.16, 0.85, dist);
         if (amt > 0.002) { float j = hash(gl_FragCoord.xy + fract(time) * 61.0); for (int i = 0; i < 8; i++) c += texture2D(t, centre + d * (1.0 - amt * (float(i) + j) / 8.0)).rgb; c /= 8.0; }
-        else c = texture2D(t, vUv).rgb;
+        else { c = texture2D(t, vUv).rgb;
+          // crisp up a picture drawn below screen resolution, without ringing
+          if (sharp > 0.0) { vec3 n = texture2D(t, vUv + vec2(0.0, px.y)).rgb, s = texture2D(t, vUv - vec2(0.0, px.y)).rgb, e = texture2D(t, vUv + vec2(px.x, 0.0)).rgb, w = texture2D(t, vUv - vec2(px.x, 0.0)).rgb; vec3 lo = min(c, min(min(n, s), min(e, w))), hi = max(c, max(max(n, s), max(e, w))); c = clamp(c + (c * 4.0 - n - s - e - w) * sharp, lo, hi); } }
         c += texture2D(b, vUv).rgb * bloom;
         if (sunVis > 0.0) { vec2 g = (vUv - sun) * vec2(aspect, 1.0); c += vec3(1.0, 0.72, 0.45) * sunVis * (0.10 * exp(-length(g) * 2.6) + 0.05 * exp(-abs(g.y) * 60.0) * exp(-abs(g.x) * 2.2)); }
         c *= exposure; c = film(c);
@@ -37,14 +39,14 @@ export class Post {
         c = mix(vec3(0.055, 0.085, 0.14), c, fade);
         c = mix(c * 12.92, 1.055 * pow(max(c, vec3(0.0031308)), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
         gl_FragColor = vec4(c + (hash(gl_FragCoord.xy + fract(time) * 17.0) - 0.5) * 0.012, 1.0);
-      }`, { t: { value: null }, b: { value: null }, exposure: { value: 1 }, blur: { value: 0 }, bloom: { value: .5 }, time: { value: 0 }, fade: { value: 1 }, sat: { value: 1.16 }, centre: { value: new THREE.Vector2(.5, .5) }, sun: { value: new THREE.Vector2() }, sunVis: { value: 0 }, aspect: { value: 1 } });
+      }`, { t: { value: null }, b: { value: null }, exposure: { value: 1 }, blur: { value: 0 }, bloom: { value: .5 }, time: { value: 0 }, fade: { value: 1 }, sat: { value: 1.16 }, centre: { value: new THREE.Vector2(.5, .5) }, sun: { value: new THREE.Vector2() }, sunVis: { value: 0 }, aspect: { value: 1 }, px: { value: new THREE.Vector2() }, sharp: { value: 0 } });
   }
   setSize(w: number, h: number) {
     this.hdr?.dispose(); this.mips.forEach((m) => m.dispose()); this.mips = [];
     this.hdr = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: this.q.msaa });
     let a = w, b = h;
     for (let i = 0; i < this.q.bloomLevels; i++) { a = Math.max(2, a >> 1); b = Math.max(2, b >> 1); this.mips.push(new THREE.WebGLRenderTarget(a, b, { type: THREE.HalfFloatType, depthBuffer: false })); }
-    this.final.uniforms.aspect.value = w / h;
+    this.final.uniforms.aspect.value = w / h; this.final.uniforms.px.value.set(1 / w, 1 / h);
   }
   private pass(m: THREE.ShaderMaterial, to: THREE.WebGLRenderTarget | null) { this.quad.material = m; this.r.setRenderTarget(to); this.r.render(this.scene, this.cam); }
   render(scene: THREE.Scene, camera: THREE.Camera) {

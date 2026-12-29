@@ -5,7 +5,7 @@ export type Toast = { text: string; points?: number; tone?: 'good' | 'great' | '
 
 /** Points for line, hoops, speed, carving, air and tricks, all fed through one combo. */
 export class Score {
-  points = 0; combo = 0; heat = 0; hoops = 0; perfect = 0; bestCombo = 0; time = 0; top = 0; air = 0; trick = ''; trickPts = 0; bails = 0; onLine = false; private lineSum = 0; private lineN = 0; private carve = 0; private carveSide = 0; toast: (t: Toast) => void = () => {};
+  points = 0; combo = 0; heat = 0; hoops = 0; perfect = 0; bestCombo = 0; time = 0; top = 0; air = 0; trick = ''; trickPts = 0; bails = 0; supers = 0; onLine = false; private lineSum = 0; private lineN = 0; private carve = 0; private carveSide = 0; toast: (t: Toast) => void = () => {};
   constructor(private total: number, private length: number) {}
   get mult() { return Math.min(8, 1 + Math.floor(this.combo / 3)); }
   private add(p: number) { const v = Math.round(p * this.mult); this.points += v; return v; }
@@ -21,9 +21,10 @@ export class Score {
   miss() { if (this.combo >= 3) this.toast({ text: 'Combo lost', tone: 'bad' }); this.combo = 0; this.heat = 0; }
   bail(why: string) { this.bails++; this.combo = 0; this.heat = 0; this.toast({ text: why, tone: 'bad' }); }
   skim() { this.chain(); this.toast({ text: 'Tree skim', points: this.add(120) }); }
+  super(name: string, air: number) { this.air = Math.max(this.air, air); this.chain(3); const p = 1500 + air * 250, got = this.add(p); this.supers++; this.toast({ text: name, points: got, tone: 'great' }); if (p > this.trickPts) { this.trickPts = p; this.trick = name; } }
   land(air: number, halves: number, flips: number, grab: number, clean: boolean) {
     this.air = Math.max(this.air, air); if (air < .55) return;
-    const n: string[] = []; if (flips) n.push((Math.abs(flips) > 1 ? 'Double ' : '') + (flips > 0 ? 'backflip' : 'frontflip')); if (halves) n.push(String(halves * 180)); if (grab > .25) n.push('Indy');
+    const n: string[] = []; if (flips) n.push((['', '', 'Double ', 'Triple '][Math.min(3, Math.abs(flips))]) + (flips > 0 ? 'backflip' : 'frontflip')); if (halves) n.push(String(halves * 180)); if (grab > .25) n.push('Indy');
     let name = n.join(' ') || (air > 1.4 ? 'Huge air' : 'Air'); name = name[0].toUpperCase() + name.slice(1); if (name === 'Indy' && air > 1) name = 'Floaty indy';
     const raw = air * 130 + halves * 190 + Math.abs(flips) * 520 + Math.min(grab, 2) * 220, p = raw * (clean ? 1.25 : .8); this.chain(n.length ? 2 : 1); const got = this.add(p);
     this.toast({ text: clean ? name : `${name}, sketchy`, points: got, tone: raw > 600 ? 'great' : 'good' }); if (p > this.trickPts && n.length) { this.trickPts = p; this.trick = name; }

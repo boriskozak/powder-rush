@@ -1,46 +1,58 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clamp, damp, lerp, smooth } from '../core/math';
-import { dress, type Look } from './look';
+import { dress, EYES } from './look';
+import type { Rider } from './crew';
 
-const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), X = V(1), Y = V(0, 1), Z = V(0, 0, 1);
-const qx = (a: number) => new THREE.Quaternion().setFromAxisAngle(X, a), qy = (a: number) => new THREE.Quaternion().setFromAxisAngle(Y, a), qz = (a: number) => new THREE.Quaternion().setFromAxisAngle(Z, a);
+/** What the game needs from anything that can ride a board. */
+export interface Rig { root: THREE.Group; pivot: number; rail: number; tall: number; update(dt: number, p: Pose): void; wear(r: Rider, weave: THREE.Texture): void }
 
-export interface Pose { edge: number; crouch: number; steer: number; speed: number; tuck: number; brake: number; air: number; airTime: number; grab: number; spin: number; flip: number; impact: number; bail: number; cheer: number; idle: number; switchStance: boolean }
-export const restPose = (): Pose => ({ edge: 0, crouch: .2, steer: 0, speed: 0, tuck: 0, brake: 0, air: 0, airTime: 0, grab: 0, spin: 0, flip: 0, impact: 0, bail: 0, cheer: 0, idle: 0, switchStance: false });
+export const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), X = V(1), Y = V(0, 1), Z = V(0, 0, 1);
+export const qx = (a: number) => new THREE.Quaternion().setFromAxisAngle(X, a), qy = (a: number) => new THREE.Quaternion().setFromAxisAngle(Y, a), qz = (a: number) => new THREE.Quaternion().setFromAxisAngle(Z, a);
+
+export interface Pose { edge: number; crouch: number; steer: number; speed: number; tuck: number; brake: number; air: number; airTime: number; grab: number; spin: number; flip: number; impact: number; bail: number; cheer: number; idle: number; switchStance: boolean; load: number }
+export const restPose = (): Pose => ({ edge: 0, crouch: .2, steer: 0, speed: 0, tuck: 0, brake: 0, air: 0, airTime: 0, grab: 0, spin: 0, flip: 0, impact: 0, bail: 0, cheer: 0, idle: 0, switchStance: false, load: 1 });
+
+/** Bone bookkeeping shared by two legs and four: world-space aiming and two-bone reach. */
+export class Skeleton {
+  protected bones: Record<string, THREE.Bone> = {}; protected rest: Record<string, THREE.Vector3> = {}; protected Q: Record<string, THREE.Quaternion> = {}; protected parts: Record<string, THREE.SkinnedMesh> = {};
+  protected learn(scene: THREE.Object3D) {
+    scene.updateMatrixWorld(true);
+    scene.traverse((o) => { if ((o as THREE.Bone).isBone) { this.bones[o.name] = o as THREE.Bone; this.rest[o.name] = o.getWorldPosition(V()); this.Q[o.name] = new THREE.Quaternion(); } if ((o as THREE.SkinnedMesh).isSkinnedMesh) { const m = o as THREE.SkinnedMesh; m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; this.parts[(m.material as THREE.Material).name] = m; } });
+  }
+  protected put(n: string, q: THREE.Quaternion) { this.Q[n].copy(q); const b = this.bones[n], p = b.parent && this.Q[b.parent.name]; b.quaternion.copy(p ? p.clone().invert().multiply(q) : q); }
+  protected seg(a: string, b: string) { return V().subVectors(this.rest[b], this.rest[a]); }
+  /** Two-bone reach. Returns the two segment directions. */
+  protected ik(from: THREE.Vector3, to: THREE.Vector3, l1: number, l2: number, pole: THREE.Vector3): [THREE.Vector3, THREE.Vector3] {
+    const d = V().subVectors(to, from), L = clamp(d.length(), Math.abs(l1 - l2) + .01, l1 + l2 - .002); d.normalize();
+    const c = (l1 * l1 + L * L - l2 * l2) / (2 * l1 * L), a = Math.acos(clamp(c, -1, 1)), side = pole.clone().addScaledVector(d, -pole.dot(d)).normalize(), u = d.clone().multiplyScalar(Math.cos(a)).addScaledVector(side, Math.sin(a));
+    return [u, V().copy(from).addScaledVector(d, L).sub(V().copy(from).addScaledVector(u, l1)).normalize()];
+  }
+  protected aim(n: string, child: string | THREE.Vector3, dir: THREE.Vector3, base: THREE.Quaternion) { const r = (typeof child === 'string' ? this.seg(n, child) : child.clone()).normalize().applyQuaternion(base); this.put(n, new THREE.Quaternion().setFromUnitVectors(r, dir.clone().normalize()).multiply(base)); }
+}
 
 /**
  * Procedural snowboarder. Feet are locked to the bindings by leg IK, the pelvis rides on springs,
  * and the spine, head and arms answer to edge pressure, speed, air and landings.
  */
-export class RiderRig {
-  readonly root = new THREE.Group(); private bones: Record<string, THREE.Bone> = {}; private rest: Record<string, THREE.Vector3> = {}; private Q: Record<string, THREE.Quaternion> = {}; private parts: Record<string, THREE.SkinnedMesh> = {};
+export class RiderRig extends Skeleton implements Rig {
+  readonly size = .80; readonly pivot = .66; readonly rail = .103; readonly tall = 1.38; private blinkAt = 2;
+  readonly root = new THREE.Group();
   private s = { crouch: .2, cv: 0, edge: 0, yaw: 0, bend: 0, air: 0, grab: 0, tuck: 0, brake: 0, bail: 0, cheer: 0 }; private armL = V(.8, -.5, .3); private armR = V(-.8, -.4, .2); private t = 0;
   private strands: { names: string[]; p: THREE.Vector3[]; o: THREE.Vector3[]; len: number[] }[] = [];
 
-  static async load(url: string) { const r = await fetch(url); if (!r.ok) throw new Error(`${url}: ${r.status}`); const [{ glb }] = await r.json() as { glb: string }[], bytes = Uint8Array.from(atob(glb), (c) => c.charCodeAt(0)); const g = await new GLTFLoader().parseAsync(bytes.buffer, ''); return new RiderRig(g.scene); }
-  private constructor(scene: THREE.Object3D) {
-    this.root.add(scene); scene.updateMatrixWorld(true);
-    scene.traverse((o) => { if ((o as THREE.Bone).isBone) { this.bones[o.name] = o as THREE.Bone; this.rest[o.name] = o.getWorldPosition(V()); this.Q[o.name] = new THREE.Quaternion(); } if ((o as THREE.SkinnedMesh).isSkinnedMesh) { const m = o as THREE.SkinnedMesh; m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; this.parts[(m.material as THREE.Material).name] = m; } });
-    for (const n of ['C', 'L', 'R']) { const names = [1, 2, 3].map((i) => `hair${n}${i}`), p = names.map((k) => this.rest[k].clone()); p.push(p[2].clone().add(V(0, -.13, .01))); this.strands.push({ names, p, o: p.map((q) => q.clone()), len: [0, 1, 2].map((i) => p[i].distanceTo(p[i + 1])) }); }
+  constructor(scene: THREE.Object3D) {
+    super(); this.learn(scene);
+    // kids: a smaller frame with a bigger head
+    this.root.add(scene); this.root.scale.setScalar(this.size); this.bones.head.scale.setScalar(1.30);
+    for (const n of ['C', 'L', 'R']) { const names = [1, 2, 3].map((i) => `hair${n}${i}`), p = names.map((k) => this.rest[k].clone()); p.push(p[2].clone().add(V(0, -.13, .01))); this.strands.push({ names, p, o: p.map((q) => q.clone()), len: [0, 1, 2].map((i) => p[i].distanceTo(p[i + 1]) * this.size * 1.30) }); }
   }
-  wear(l: Look, weave: THREE.Texture) { for (const [k, m] of Object.entries(this.parts)) { (m.material as THREE.Material).dispose(); m.material = dress(k, l, weave); } this.parts.pigtails.visible = l.pigtails; this.parts.braid.visible = !l.pigtails; }
-
-  private put(n: string, q: THREE.Quaternion) { this.Q[n].copy(q); const b = this.bones[n], p = b.parent && this.Q[b.parent.name]; b.quaternion.copy(p ? p.clone().invert().multiply(q) : q); }
-  private seg(a: string, b: string) { return V().subVectors(this.rest[b], this.rest[a]); }
-  /** Two-bone reach. Returns the two segment directions. */
-  private ik(from: THREE.Vector3, to: THREE.Vector3, l1: number, l2: number, pole: THREE.Vector3): [THREE.Vector3, THREE.Vector3] {
-    const d = V().subVectors(to, from), L = clamp(d.length(), Math.abs(l1 - l2) + .01, l1 + l2 - .002); d.normalize();
-    const c = (l1 * l1 + L * L - l2 * l2) / (2 * l1 * L), a = Math.acos(clamp(c, -1, 1)), side = pole.clone().addScaledVector(d, -pole.dot(d)).normalize(), u = d.clone().multiplyScalar(Math.cos(a)).addScaledVector(side, Math.sin(a));
-    return [u, V().copy(from).addScaledVector(d, L).sub(V().copy(from).addScaledVector(u, l1)).normalize()];
-  }
-  private aim(n: string, child: string | THREE.Vector3, dir: THREE.Vector3, base: THREE.Quaternion) { const r = (typeof child === 'string' ? this.seg(n, child) : child.clone()).normalize().applyQuaternion(base); this.put(n, new THREE.Quaternion().setFromUnitVectors(r, dir.clone().normalize()).multiply(base)); }
+  wear({ look }: Rider, weave: THREE.Texture) { const l = look!; for (const [k, m] of Object.entries(this.parts)) { (m.material as THREE.Material).dispose(); m.material = dress(k, l, weave); } this.parts.hairA.visible = l.hairStyle === 'A'; this.parts.hairB.visible = l.hairStyle === 'B'; }
 
   update(dt: number, p: Pose) {
     const s = this.s; this.t += dt; const t = this.t;
     // crouch is a real spring, so landings compress and rebound
     const want = clamp(p.crouch + p.tuck * .42 + p.air * lerp(.30, .62, p.grab) * smooth(0, .35, p.airTime + .1) + Math.abs(p.edge) * .22 * (1 - p.air), 0, 1.15) * (1 - p.cheer * .8);
-    const kk = Math.min(dt, .033); s.cv += ((want - s.crouch) * 130 - s.cv * 15 + p.impact * 26) * kk; s.crouch = clamp(s.crouch + s.cv * kk, -.08, 1.25); if (s.crouch <= -.08 || s.crouch >= 1.25) s.cv = 0;
+    const kk = Math.min(dt, .033); s.cv += ((want - s.crouch) * 130 - s.cv * 15 + p.impact * 26 + (p.load - 1) * 9 * (1 - p.air)) * kk; s.crouch = clamp(s.crouch + s.cv * kk, -.08, 1.25); if (s.crouch <= -.08 || s.crouch >= 1.25) s.cv = 0;
     s.edge = damp(s.edge, p.edge, 11, dt); s.yaw = damp(s.yaw, p.steer * .30 + clamp(p.spin * .11, -.8, .8), 7, dt); s.air = damp(s.air, p.air, 8, dt); s.grab = damp(s.grab, p.grab, 11, dt); s.tuck = damp(s.tuck, p.tuck, 6, dt); s.brake = damp(s.brake, p.brake, 7, dt); s.bail = damp(s.bail, p.bail, 12, dt); s.cheer = damp(s.cheer, p.cheer, 5, dt);
     const e = s.edge, c = s.crouch, nose = p.switchStance ? -1 : 1, breathe = Math.sin(t * 1.9) * .006 * (1 - Math.min(1, p.speed / 10)), chop = Math.min(1, p.speed / 22) * (1 - s.air) * .010 * (Math.sin(t * 31) + Math.sin(t * 23.3 + 1));
     const hip = V(nose * (.03 + s.tuck * .05) - s.brake * nose * .05, .95 - c * .37 + breathe + chop, -.02 + e * .13 - c * .07 * (1 - Math.max(0, e)) + s.brake * -.02);
@@ -69,6 +81,8 @@ export class RiderRig {
       this.aim('uparm' + k, 'foarm' + k, u, Qc); this.aim('foarm' + k, 'hand' + k, w, Qc); this.aim('hand' + k, V(sx * .09, -.065, .025), w.clone().add(V(0, -.12, 0)), Qc);
     }
     this.root.updateMatrixWorld(true); this.hair(dt);
+    // blink now and then, and look where the board is going
+    this.blinkAt -= dt; if (this.blinkAt < -.16) this.blinkAt = 1.6 + Math.random() * 3.2; EYES.uBlink.value = Math.max(this.blinkAt < 0 ? Math.sin(-this.blinkAt / .16 * Math.PI) : 0, p.bail * .9, p.cheer * .45); EYES.uGaze.value.set(damp(EYES.uGaze.value.x, clamp(p.steer * .22, -.2, .2), 6, dt), damp(EYES.uGaze.value.y, -.04 - p.speed * .003, 6, dt));
   }
   private hair(dt: number) {
     const head = this.bones.head, hq = head.getWorldQuaternion(new THREE.Quaternion()), h = Math.min(dt, .033);
@@ -79,7 +93,7 @@ export class RiderRig {
       const back = V(0, 0, -1).applyQuaternion(hq), c = head.getWorldPosition(V()).add(V(0, .06, 0));
       for (let k = 0; k < 3; k++) for (let i = 1; i < 4; i++) {
         const d = st.p[i].clone().sub(st.p[i - 1]), L = d.length() || 1; st.p[i].copy(st.p[i - 1]).addScaledVector(d, st.len[i - 1] / L);
-        const o = st.p[i].clone().sub(c), r = st.names[0][4] === 'C' ? .165 : .14, l = o.length(); if (l < r) st.p[i].addScaledVector(o, (r - l) / l); const b = st.p[i].clone().sub(root).dot(back); if (b < -.02) st.p[i].addScaledVector(back, -.02 - b);
+        const o = st.p[i].clone().sub(c), r = st.names[0][4] === 'C' ? .172 : .140, l = o.length(); if (l < r) st.p[i].addScaledVector(o, (r - l) / l); const b = st.p[i].clone().sub(root).dot(back); if (b < -.02) st.p[i].addScaledVector(back, -.02 - b);
       }
       let pq = hq; for (let i = 0; i < 3; i++) { const a = this.rest[st.names[i]], b = i < 2 ? this.rest[st.names[i + 1]] : a.clone().add(V(0, -.13, .01)), r = V().subVectors(b, a).normalize().applyQuaternion(pq), q = new THREE.Quaternion().setFromUnitVectors(r, st.p[i + 1].clone().sub(st.p[i]).normalize()).multiply(pq); this.bones[st.names[i]].quaternion.copy(pq.clone().invert().multiply(q)); pq = q; }
     }

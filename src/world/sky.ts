@@ -36,12 +36,13 @@ export class Sky {
 
   constructor(private renderer: THREE.WebGLRenderer, vistaTex: THREE.Texture) {
     const mk = (bounce: number) => new THREE.ShaderMaterial({
-      uniforms: { ...U, uBounce: { value: bounce } }, side: THREE.BackSide, depthWrite: false, depthTest: false,
-      vertexShader: 'varying vec3 vDir; void main(){ vDir = position; vec4 p = projectionMatrix * vec4(mat3(modelViewMatrix) * position, 1.0); gl_Position = p; }',
+      uniforms: { ...U, uBounce: { value: bounce } }, side: THREE.BackSide, depthWrite: false, depthTest: !bounce,
+      vertexShader: `varying vec3 vDir; void main(){ vDir = position; vec4 p = projectionMatrix * vec4(mat3(modelViewMatrix) * position, 1.0); gl_Position = ${bounce ? 'p' : 'vec4(p.xy, p.w * 0.9999999, p.w)'}; }`,
       fragmentShader: DOME_FRAG,
     });
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(10, 48, 32), mk(0));
-    this.dome.renderOrder = -100; this.dome.frustumCulled = false;
+    this.dome.renderOrder = 50; // last of the solid things, so hidden sky costs nothing
+    this.dome.frustumCulled = false;
     this.envScene.add(new THREE.Mesh(new THREE.SphereGeometry(10, 32, 24), mk(1)));
     this.pm = new THREE.PMREMGenerator(renderer);
 

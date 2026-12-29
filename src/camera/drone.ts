@@ -3,6 +3,7 @@ import { clamp, damp, lerp, smooth, valueNoise } from '../core/math';
 import type { Heightfield } from '../world/heightfield';
 import type { RiderPhysics } from '../rider/physics';
 import type { Route } from '../route/route';
+import { U } from '../render/atmosphere';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 export type Shot = 'title' | 'plan' | 'chase' | 'finish';
@@ -10,7 +11,7 @@ export type Shot = 'title' | 'plan' | 'chase' | 'finish';
 /** Every camera move in the game, flown as one drone so cuts become glides. */
 export class Drone {
   readonly cam = new THREE.PerspectiveCamera(55, 1, .3, 16000); focus = V(); shadow = 90; cell = .5; shot: Shot = 'title';
-  private look = V(); private t = 0; private blend = 1; private fromP = V(); private fromL = V(); private fromF = 55; private blendTime = 1.6; private head = V(0, 0, 1); private roll = 0; private shake = 0; private boom = 0; view = 0;
+  private look = V(); private was = V(); private drift = V(); private t = 0; private blend = 1; private fromP = V(); private fromL = V(); private fromF = 55; private blendTime = 1.6; private head = V(0, 0, 1); private roll = 0; private shake = 0; private boom = 0; view = 0; tall = 1.42; private cine = 0; private side = 1;
   plan = { x: 0, z: 520, dist: 760 }; private planNow = { x: 0, z: 520, dist: 760 };
   constructor(private field: Heightfield) {}
   /** Portrait screens need a wider lens to hold the same width of mountain. */
@@ -20,11 +21,13 @@ export class Drone {
   snapPlan() { Object.assign(this.planNow, this.plan); }
 
   update(dt: number, r: RiderPhysics, route: Route | null, s: number) {
+    // how fast the rider really moves on screen, slow motion included, so the camera never trails or overshoots
+    this.drift.copy(r.pos).sub(this.was).divideScalar(Math.max(dt, 1e-4)); if (this.drift.lengthSq() > 5000) this.drift.set(0, 0, 0); this.was.copy(r.pos);
     this.t += dt; const P = V(), L = V(); let fov = 55;
     if (this.shot === 'title') {
       // slow orbit past the rider waiting on the summit
-      const a = -.10 + Math.sin(this.t * .09) * .26, d = this.cam.aspect < 1 ? 6.4 : 5.2; L.copy(r.pos).add(V(0, .95, 0));
-      const side = this.cam.aspect > 1.1 ? 1.35 : 0, c = V(Math.sin(a), 0, Math.cos(a)); P.copy(r.pos).addScaledVector(c, -d).add(V(0, 2.25 + Math.sin(this.t * .13) * .2, 0)); const right = V(-c.z, 0, c.x); L.addScaledVector(right, -side).addScaledVector(c, 3); if (this.cam.aspect <= 1.1) L.y -= .75; fov = 46;
+      const a = -.10 + Math.sin(this.t * .09) * .26, d = (this.cam.aspect < 1 ? 6.4 : 5.2) * (.42 + .4 * this.tall); L.copy(r.pos).add(V(0, .12 + this.tall * .56, 0));
+      const side = this.cam.aspect > 1.1 ? (this.cam.aspect > 1.9 ? 2.5 : 1.35) * (.42 + .4 * this.tall) : 0, c = V(Math.sin(a), 0, Math.cos(a)), z = .42 + .4 * this.tall; P.copy(r.pos).addScaledVector(c, -d).add(V(0, (1.7 + Math.sin(this.t * .13) * .2) * z, 0)); const right = V(-c.z, 0, c.x); L.addScaledVector(right, -side).addScaledVector(c, 3); if (this.cam.aspect <= 1.1) L.y -= .75 * z; fov = 46;
     } else if (this.shot === 'plan') {
       const n = this.planNow, k = 1 - Math.exp(-5 * dt); n.x += (this.plan.x - n.x) * k; n.z += (this.plan.z - n.z) * k; n.dist += (this.plan.dist - n.dist) * k;
       L.set(n.x, this.field.height(n.x * .5, n.z), n.z); const e = .80; P.set(n.x * .92, L.y + Math.sin(e) * n.dist, n.z + Math.cos(e) * n.dist); fov = 46;
@@ -33,11 +36,13 @@ export class Drone {
       if (route) { const d = route.dir(s + 10 + sp * .7); if (d.dot(travel) > .2) travel.lerp(d, .30).normalize(); }
       this.head.lerp(travel, 1 - Math.exp(-(r.grounded ? 3.1 : 1.6) * dt)).normalize();
       this.boom = damp(this.boom, r.grounded ? 0 : Math.min(1, r.airTime * 1.2), r.grounded ? 1.8 : 3, dt);
-      const near = this.view === 1, back = (near ? 3.9 : 5.3) + k * (near ? .7 : .9) + this.boom * 2.4 + tall * .9, high = (near ? 1.6 : 2.55) + k * .55 + this.boom * .8 + tall * .5;
+      const near = this.view === 1, fit = .62 + .27 * this.tall, back = fit * ((near ? 3.3 : 4.5) + k * (near ? .7 : .9) + tall * .9) + this.boom * 1.8 * (1 - this.cine), high = fit * ((near ? 1.5 : 2.3) + k * .55 + tall * .5) + this.boom * .8;
+      // a Supermove earns its own shot: the drone swings out to the side and holds you in frame
+      if (r.super && this.cine < .02) this.side = r.super.spins || Math.random() < .5 ? -1 : 1; this.cine = damp(this.cine, r.super ? 1 : 0, r.super ? 2.6 : 1.7, dt); const swing = this.cine * 1.05 * this.side, hx = this.head.x * Math.cos(swing) + this.head.z * Math.sin(swing), hz = this.head.z * Math.cos(swing) - this.head.x * Math.sin(swing), arm = V(hx, 0, hz);
       const n = r.normal, slope = -(n.x * this.head.x + n.z * this.head.z) / n.y; // drop per metre ahead
-      P.copy(r.pos).addScaledVector(this.head, -back).add(V(0, high - slope * back * .72, 0)); L.copy(r.pos).addScaledVector(this.head, 7.5 + k * 5).add(V(0, .95 + slope * (7.5 + k * 5) * .82 + (near ? .3 : 0), 0));
-      fov = lerp(54, 71, k * k * .55 + k * .45); this.roll = damp(this.roll, -r.edge * .055 * k, 4, dt);
-    } else { const a = this.t * .30 + 2.5 + Math.atan2(r.vel.x, r.vel.z); P.copy(r.pos).add(V(Math.sin(a) * 6.2, 1.9 + Math.sin(this.t * .2) * .5, Math.cos(a) * 6.2)); L.copy(r.pos).add(V(0, this.cam.aspect < 1 ? .1 : 1.0, 0)); fov = 48; }
+      P.copy(r.pos).addScaledVector(arm, -lerp(back, 2.1 + this.tall * 1.7 + tall * .8, this.cine)).add(V(0, high * (1 - this.cine * .7) - slope * back * .72 * (1 - this.cine), 0)); L.copy(r.pos).addScaledVector(this.head, 7.5 + k * 5).add(V(0, .95 + slope * (7.5 + k * 5) * .82 + (near ? .3 : 0), 0)); L.lerp(V(r.pos.x, r.pos.y + this.tall * .5, r.pos.z), .96 * (1 - (1 - this.cine) ** 4));
+      P.addScaledVector(this.drift, 1 / 16); L.addScaledVector(this.drift, 1 / 13); fov = lerp(lerp(54, 71, k * k * .55 + k * .45), 52, this.cine); U.uClear.value = lerp(3, 9, this.cine); this.roll = damp(this.roll, -r.edge * .055 * k, 4, dt);
+    } else { const a = this.t * .30 + 2.5 + Math.atan2(r.vel.x, r.vel.z); P.copy(r.pos).add(V(Math.sin(a) * 6.2, 1.9 + Math.sin(this.t * .2) * .5, Math.cos(a) * 6.2)); L.copy(r.pos).add(V(0, this.cam.aspect < 1 ? .1 : this.tall * .62, 0)); fov = 48 - (1.42 - this.tall) * 12; }
     if (this.shot !== 'chase') this.roll = damp(this.roll, 0, 3, dt);
 
     const chase = this.shot === 'chase' && this.blend >= 1;
