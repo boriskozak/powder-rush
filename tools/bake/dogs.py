@@ -1,4 +1,4 @@
-"""Sculpts the dog crew: George (tan Labrador), Ruby (black dachshund), Mo (shaggy white dog with black ears).
+"""Sculpts the dog crew: George (cream and gold, wavy coat, feathered ears, plumed tail), Ruby (black dachshund), Mo (shaggy white dog with black ears).
 Model space: nose toward +X (board nose), up +Y, all four paws on the deck."""
 import sys, numpy as np
 from sculpt import *
@@ -9,7 +9,7 @@ OUT=sys.argv[1]; WHO=sys.argv[2:] or ['george','ruby','mo']
 D=dict(
  george=dict(F=[(.195,.385,.062),(.128,.262,.076),(.168,.112,.070),(.192,.036,.070)],H=[(-.215,.390,.055),(-.128,.262,.078),(-.262,.142,.070),(-.232,.036,.070)],fr=(.050,.040,.0255,.034),hr=(.078,.050,.0245,.033),
    chest=(.105,.372,.172,.132,.098),rump=(-.205,.398,.108,.092,.084),loin=((.02,.390),(-.17,.408),.102,.090),keel=(.232,.352,.052,.078,.060),belly=(-.01,.335,.14,.07,.075),withers=(.095,.455,.10,.045,.045),neck=((.165,.420),(.292,.572),.100,.071),
-   head=(.332,.622,.0124,-.10,.95,1.10,1.12,1.02,1.12),tail=[(-.290,.440),(-.395,.425),(-.495,.455),(-.585,.520)],tr=(.036,.011),fur=.012,shag=0.,vest=.012),
+   head=(.332,.622,.0126,-.10,.90,1.16,1.10,1.09,.92),tail=[(-.290,.440),(-.378,.462),(-.455,.512),(-.505,.590)],tr=(.040,.030),fur=.030,shag=.4,vest=.022),
  ruby=dict(F=[(.205,.178,.052),(.165,.122,.062),(.196,.070,.058),(.214,.032,.058)],H=[(-.225,.182,.046),(-.180,.126,.064),(-.258,.080,.057),(-.236,.032,.057)],fr=(.042,.033,.0225,.027),hr=(.058,.040,.0215,.026),
    chest=(.130,.184,.165,.098,.090),rump=(-.205,.192,.112,.088,.086),loin=((.05,.184),(-.17,.192),.093,.088),keel=(.258,.172,.048,.060,.050),belly=(-.030,.160,.215,.092,.102),withers=(.110,.240,.11,.030,.040),neck=((.200,.225),(.300,.335),.080,.060),
    head=(.330,.368,.0101,-.10,1.0,.98,1.04,1.0,1.16),tail=[(-.300,.215),(-.375,.220),(-.450,.245),(-.515,.285)],tr=(.028,.009),fur=.006,shag=0.,vest=.009),
@@ -21,7 +21,7 @@ D=dict(
 def make(n):
     p=D[n]; F=np.array(p['F']); H=np.array(p['H']); fr=np.array(p['fr']); hr=np.array(p['hr']); ch=np.array(p['chest']); ru=np.array(p['rump']); ke=np.array(p['keel']); be=np.array(p['belly']); wi=np.array(p['withers'])
     lo_=np.array([*p['loin'][0],*p['loin'][1],*p['loin'][2:]]); nk=np.array([*p['neck'][0],*p['neck'][1],*p['neck'][2:]]); tl=np.array(p['tail']); tr=np.array(p['tr']); shag=p['shag']; gap=p['vest']; k=ch[4]/.098
-    hX,hY,S,tilt,ml,mw,md,sw,el=p['head']; top=4.3 if shag>.5 else 2.1; flare=1.9 if shag>.5 else 0.; only=1. if shag>.5 else 0.; ca,sa=np.cos(tilt),np.sin(tilt)
+    hX,hY,S,tilt,ml,mw,md,sw,el=p['head']; top=4.3 if shag>.5 else 2.1; flare=1.9 if shag>.5 else 0.; only=1. if shag>0 else 0.; ca,sa=np.cos(tilt),np.sin(tilt)
     def world(X,Y,Z=0.): return np.array([hX+(X*ca-Y*sa)*S,hY+(X*sa+Y*ca)*S,Z*S])
     mx=5.+9.*ml                                                   # tip of the muzzle
     EY=(5.05,1.20,3.10*sw); ER=1.08; GZ=np.array([.80,.06,.60]); GZ/=np.linalg.norm(GZ)
@@ -166,10 +166,11 @@ def make(n):
             for q,rr in ((F[3],fr[3]),(H[3],hr[3])): dark=np.maximum(dark,((x-q[0])>rr*1.24)&(y<q[1]-.10*rr)&(np.abs(np.abs(z)-q[2])<rr*1.1))   # claws
             f*=1-dark
             if shag: ed=evalp(ears,V+N*.012); f*=.25+.75*ss(.000,.022,ed)
+            if 0<shag<=.5: tq=ss(H[0,0]-.03,H[0,0]-.10,x)*ss(H[1,1],H[0,1],y); f*=1+.9*tq; f*=1+.5*ss(H[0,0]-.10,H[0,0]-.16,x); f*=1+.45*ss(F[1,1]+.06,F[1,1],y)*ss(.0,-.6,N[:,0]); f*=1-.45*ss(F[2,1]+.03,F[3,1]+.02,y)
             if shag: f*=1+.35*ss(.0,.10,ch[1]-y)*(np.abs(x)<.3); f*=1+.30*ss(ch[0]+.05,ke[0],x)*(y<nk[3])
             pale=ss(.1,-.9,N[:,1])*.75*(y<ch[1]+.05)+ss(-1.5,-4.,Y)*onh*.55+ss(ch[0]+.06*k,ke[0]+ke[2],x)*(y<nk[3])*.45+ss(F[2,1],F[3,1],y)*.35+ss(H[0,0]+.02,H[0,0]-.09*k,x)*(y<H[0,1])*.4
             o=np.stack([np.clip(f*.74,0,1),np.clip(pale,0,1),dark],1)
-        if name=='ears': o=np.stack([(.62 if shag else .50)*np.ones(len(V)),np.zeros(len(V)),np.zeros(len(V))],1)
+        if name=='ears': o=np.stack([((.62 if shag>.5 else .56+.42*np.clip((e0[1]-y)/(e0[1]-e2[1]),0,1)) if shag else .50)*np.ones(len(V)),np.zeros(len(V)),np.zeros(len(V))],1)
         return o
     R=dict(bones=B,tail=T,idx=IDX,parts=PARTS,fn=FN,occ=['coat','ears','vest','bandana'],paint=paint,soft=dict(coat=.020*k,vest=.03,bandana=.03,ears=.014))
     PARTS.pop('vest'); R['occ']=['coat','ears','bandana']; print(n,'eyeAt',[round(float(q),4) for q in ey]); meshes={q:build(q,R) for q in PARTS}; meshes['board']=board(R); write(f'{OUT}/{n}.glb',meshes,R)
