@@ -20,4 +20,6 @@ export function detectTier(gl: WebGL2RenderingContext): Tier {
   if (/intel(?!.*arc)|uhd|iris/.test(gpu)) return 'medium';
   return 'high';
 }
-export const quality = (t: Tier): Quality => ({ ...TIERS[t] });
+export const isTier = (t: string | null | undefined): t is Tier => t === 'low' || t === 'medium' || t === 'high' || t === 'ultra';
+/** Unknown tiers (a hand-typed ?detail=, a stale saved value) fall back to high instead of spreading undefined. */
+export const quality = (t: Tier): Quality => ({ ...(isTier(t) ? TIERS[t] : TIERS.high) });
