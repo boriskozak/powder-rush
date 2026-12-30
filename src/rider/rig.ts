@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { clamp, damp, lerp, smooth } from '../core/math';
-import { dress, EYES } from './look';
+import { dress, SNOWED } from './look';
+import { dressHead, HEAD_PARTS } from './face';
 import type { Rider } from './crew';
 
 /** What the game needs from anything that can ride a board. */
@@ -35,21 +36,21 @@ export class Skeleton {
  * and the spine, head and arms answer to edge pressure, speed, air and landings.
  */
 export class RiderRig extends Skeleton implements Rig {
-  readonly size = .80; readonly pivot = .66; readonly rail = .103; readonly tall = 1.38; private blinkAt = 2;
+  readonly size = .80; readonly pivot = .66; readonly rail = .103; readonly tall = 1.38; private blinkAt = 2; private gaze = new THREE.Vector2(); private mood = { smile: .4, open: 0, worry: 0 }; private readonly headSize = 1.19;
   readonly root = new THREE.Group();
   private s = { crouch: .2, cv: 0, edge: 0, yaw: 0, bend: 0, air: 0, grab: 0, tuck: 0, brake: 0, bail: 0, cheer: 0 }; private armL = V(.8, -.5, .3); private armR = V(-.8, -.4, .2); private t = 0;
   private strands: { names: string[]; p: THREE.Vector3[]; o: THREE.Vector3[]; len: number[] }[] = [];
 
   constructor(scene: THREE.Object3D) {
     super(); this.learn(scene);
-    // kids: a smaller frame with a bigger head
-    this.root.add(scene); this.root.scale.setScalar(this.size); this.bones.head.scale.setScalar(1.30);
-    for (const n of ['C', 'L', 'R']) { const names = [1, 2, 3].map((i) => `hair${n}${i}`), p = names.map((k) => this.rest[k].clone()); p.push(p[2].clone().add(V(0, -.13, .01))); this.strands.push({ names, p, o: p.map((q) => q.clone()), len: [0, 1, 2].map((i) => p[i].distanceTo(p[i + 1]) * this.size * 1.30) }); }
+    // kids: a smaller frame, with a head just a little bigger than life so faces read at speed
+    this.root.add(scene); this.root.scale.setScalar(this.size); this.bones.head.scale.setScalar(this.headSize);
+    for (const n of ['C', 'L', 'R']) { const names = [1, 2, 3].map((i) => `hair${n}${i}`), p = names.map((k) => this.rest[k].clone()); p.push(p[2].clone().add(V(0, -.13, .01))); this.strands.push({ names, p, o: p.map((q) => q.clone()), len: [0, 1, 2].map((i) => p[i].distanceTo(p[i + 1]) * this.size * this.headSize) }); }
   }
-  wear({ look }: Rider, weave: THREE.Texture) { const l = look!; for (const [k, m] of Object.entries(this.parts)) { (m.material as THREE.Material).dispose(); m.material = dress(k, l, weave); } this.parts.hairA.visible = l.hairStyle === 'A'; this.parts.hairB.visible = l.hairStyle === 'B'; }
+  wear({ look }: Rider, weave: THREE.Texture) { const l = look!; for (const [k, m] of Object.entries(this.parts)) { (m.material as THREE.Material).dispose(); m.material = HEAD_PARTS.has(k) ? dressHead(k, l) : dress(k, l, weave); } }
 
   update(dt: number, p: Pose) {
-    EYES.uCake.value = cakeUp(EYES.uCake.value, p, dt); const s = this.s; this.t += dt; const t = this.t;
+    SNOWED.uCake.value = cakeUp(SNOWED.uCake.value, p, dt); const s = this.s; this.t += dt; const t = this.t;
     // crouch is a real spring, so landings compress and rebound
     const want = clamp(p.crouch + p.tuck * .42 + p.air * lerp(.30, .62, p.grab) * smooth(0, .35, p.airTime + .1) + Math.abs(p.edge) * .22 * (1 - p.air), 0, 1.15) * (1 - p.cheer * .8);
     const kk = Math.min(dt, .033); s.cv += ((want - s.crouch) * 130 - s.cv * 15 + p.impact * 26 + (p.load - 1) * 9 * (1 - p.air)) * kk; s.crouch = clamp(s.crouch + s.cv * kk, -.08, 1.25); if (s.crouch <= -.08 || s.crouch >= 1.25) s.cv = 0;
@@ -82,18 +83,23 @@ export class RiderRig extends Skeleton implements Rig {
     }
     this.root.updateMatrixWorld(true); this.hair(dt);
     // blink now and then, and look where the board is going
-    this.blinkAt -= dt; if (this.blinkAt < -.16) this.blinkAt = 1.6 + Math.random() * 3.2; EYES.uBlink.value = Math.max(this.blinkAt < 0 ? Math.sin(-this.blinkAt / .16 * Math.PI) : 0, p.bail * .9, p.cheer * .45); EYES.uGaze.value.set(damp(EYES.uGaze.value.x, clamp(p.steer * .22, -.2, .2), 6, dt), damp(EYES.uGaze.value.y, -.04 - p.speed * .003, 6, dt));
+    this.blinkAt -= dt; if (this.blinkAt < -.16) this.blinkAt = 1.6 + Math.random() * 3.2; const blink = Math.max(this.blinkAt < 0 ? Math.sin(-this.blinkAt / .16 * Math.PI) : 0, p.bail * .9, p.cheer * .10), m = this.mood;
+    m.smile = damp(m.smile, clamp(.62 + p.cheer * .38 + s.air * .5 + s.tuck * .1 - s.bail * 1.4, 0, 1), 6, dt); m.open = damp(m.open, clamp(p.cheer * .8 + s.air * (.55 + s.grab * .25) + s.bail * .7, 0, 1), 7, dt); m.worry = damp(m.worry, s.bail, 9, dt); this.express({ blink, ...m, smile: m.smile * (1 - m.open * .35) });
+    this.gaze.set(damp(this.gaze.x, clamp(p.steer * .3, -.3, .3), 6, dt), damp(this.gaze.y, .03 + p.speed * .002, 6, dt)); for (const n of ['eyeL', 'eyeR']) this.bones[n]?.quaternion.setFromEuler(new THREE.Euler(this.gaze.y, this.gaze.x, 0));
   }
+  private express(f: Record<string, number>) { for (const k of HEAD_PARTS) { const m = this.parts[k], d = m?.morphTargetDictionary; if (d) for (const n in f) if (n in d) m.morphTargetInfluences![d[n]] = f[n]; } }
   private hair(dt: number) {
     const head = this.bones.head, hq = head.getWorldQuaternion(new THREE.Quaternion()), h = Math.min(dt, .033);
     for (const st of this.strands) {
       const root = this.seg('head', st.names[0]).applyMatrix4(head.matrixWorld), jump = root.distanceTo(st.p[0]) > 3; if (jump) st.p.forEach((q, i) => { q.copy(root).add(V(0, -.12 * i, 0)); st.o[i].copy(q); });
       st.p[0].copy(root);
       for (let i = 1; i < 4; i++) { const v = st.p[i].clone().sub(st.o[i]).multiplyScalar(Math.exp(-3.2 * h)); st.o[i].copy(st.p[i]); st.p[i].add(v).add(V(0, -9.8 * h * h, 0)); }
-      const back = V(0, 0, -1).applyQuaternion(hq), c = head.getWorldPosition(V()).add(V(0, .06, 0));
+      const back = V(0, 0, -1).applyQuaternion(hq), c = head.getWorldPosition(V()).add(V(0, .06, 0)), chest = this.bones.chest.matrixWorld, inv = chest.clone().invert(), W = V();
       for (let k = 0; k < 3; k++) for (let i = 1; i < 4; i++) {
         const d = st.p[i].clone().sub(st.p[i - 1]), L = d.length() || 1; st.p[i].copy(st.p[i - 1]).addScaledVector(d, st.len[i - 1] / L);
-        const o = st.p[i].clone().sub(c), r = st.names[0][4] === 'C' ? .172 : .140, l = o.length(); if (l < r) st.p[i].addScaledVector(o, (r - l) / l); const b = st.p[i].clone().sub(root).dot(back); if (b < -.02) st.p[i].addScaledVector(back, -.02 - b);
+        const o = st.p[i].clone().sub(c), r = st.names[0][4] === 'C' ? .150 : .122, l = o.length(); if (l < r) st.p[i].addScaledVector(o, (r - l) / l); // hair lies on the back and over the hood, never through them
+        W.copy(st.p[i]).applyMatrix4(inv); const wall = -(i === 1 ? .085 : .112) - .066 * Math.exp(-(((W.y - .20) / .085) ** 2)); if (W.y < .34 && W.z > wall) { W.z = wall; W.x = clamp(W.x, -.13, .13); st.p[i].copy(W.applyMatrix4(chest)); }
+        const b = st.p[i].clone().sub(root).dot(back); if (b < -.02) st.p[i].addScaledVector(back, -.02 - b);
       }
       let pq = hq; for (let i = 0; i < 3; i++) { const a = this.rest[st.names[i]], b = i < 2 ? this.rest[st.names[i + 1]] : a.clone().add(V(0, -.13, .01)), r = V().subVectors(b, a).normalize().applyQuaternion(pq), q = new THREE.Quaternion().setFromUnitVectors(r, st.p[i + 1].clone().sub(st.p[i]).normalize()).multiply(pq); this.bones[st.names[i]].quaternion.copy(pq.clone().invert().multiply(q)); pq = q; }
     }

@@ -50,7 +50,7 @@ Golden hour, bluebird midday, or alpenglow with the sun going down behind the pe
 <sub>Every picture here is the game itself, drawn at its higher detail settings. The game picks a lighter setting for tablets and phones to keep the ride smooth.</sub>
 
 ## Under the hood
-TypeScript, Three.js and WebGL 2, with no backend. The mountain, riders, fur, music and textures are all original and made by code.
+TypeScript, Three.js and WebGL 2, with no backend. The mountain, dogs, fur, snow gear, music and textures are original and made by code. Cleo and Lila's faces, eyes and hair start from [CC0 MakeHuman assets](https://github.com/ffunch/vrm-avatar-maker/blob/main/ASSETS.md), shaped from written settings with [VRM Avatar Maker](https://github.com/ffunch/vrm-avatar-maker) (MIT) and shaded by the game. No photos were used.
 
     npm install
     npm run dev       # play at the printed address
@@ -60,8 +60,9 @@ TypeScript, Three.js and WebGL 2, with no backend. The mountain, riders, fur, mu
 - `src/world` mountain, snow shader, forest, sky. `heightfield.ts` answers "how high is the snow at x, z" with the same maths the GPU draws.
 - `src/route` drawing, smoothing, booters, hoops, the dye line. `src/rider` physics, procedural animation, outfits.
 - `src/camera/drone.ts` every camera move. `src/fx` tracks and powder. `src/game` loop, scoring. `src/core` quality tiers, input, sound.
-- `tools/bake` Python that sculpts the terrain, textures and `assets-src/rider.glb` (packed for the web by `tools/pack.mjs`). Everything is original and procedural.
-- `tools/*.mjs` browser tests: `run` (full autopilot runs), `play` (screenshots), `draw` (touch), `close` (rider studio), `lab` (mountain viewfinder), `shots` (the pictures above). They expect `npx vite --port 5173`.
+- `tools/bake` Python that sculpts the terrain, textures and `assets-src/rider.glb` (packed for the web by `tools/pack.mjs`).
+- `tools/bake/avatars.mjs` holds the written settings for Cleo and Lila's heads, and `heads.py` fits them to the helmet, bones and hair springs. `src/rider/face.ts` is their skin, eyes and hair.
+- `tools/*.mjs` browser tests: `run` (full autopilot runs), `play` (screenshots), `draw` (touch), `close` (rider studio), `lab` (mountain viewfinder), `shots` and `shots-race` (the pictures above). They expect `npx vite --port 5173`.
 - `src/game/duo.ts` two-player races, `src/game/rival.ts` the other rider replayed from messages, `src/net` the connection.
 
 ### How two-player racing connects

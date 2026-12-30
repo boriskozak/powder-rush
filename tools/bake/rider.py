@@ -261,5 +261,6 @@ PARTS = { # bounds, voxel, target tris, bones
  'bindings':((-.37,.37),(.0,.31),(-.12,.19),.0032,5600,['board']),
 }
 R=dict(bones=BONES,tail=TAIL,idx=IDX,parts=PARTS,fn=FN,occ=['jacket','pants','boots','gloves','helmet','goggles','face','gaiter'],soft=dict(hairA=.02,hairB=.02,gaiter=.03))
-meshes={k:build(k,R) for k in PARTS}; meshes['board']=board(R)
+# faces, eyes and hair come from heads.py; the old ones stay above because the collar and helmet shading is measured against them
+meshes={k:build(k,R) for k in PARTS if k not in ('face','eyes','hairA','hairB')}; meshes['board']=board(R)
 write(f'{OUT}/rider.glb',meshes,R)

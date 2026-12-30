@@ -2,7 +2,7 @@
 import { chromium } from 'playwright-core';
 const [, , what, out] = process.argv, sizes = { wide: [1800, 1125], tall: [900, 1700], faces: [360, 360] }, [w, h] = sizes[what];
 const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
-const p = await b.newPage({ viewport: { width: w, height: h } }); p.on('pageerror', (e) => console.log('ERR', e.message));
+const p = await b.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: 1.75 }); p.on('pageerror', (e) => console.log('ERR', e.message));
 await p.goto('http://127.0.0.1:5173/?detail=high'); await p.waitForFunction('window.powderReady', null, { timeout: 200000 }); await p.addStyleTag({ content: 'section{display:none!important}' });
 await p.evaluate(async () => { const g = powder; g.manualClock = true; for (let i = 0; i < 5; i++) await g.pick(i); g.drone.update = () => {}; g.post.final.uniforms.fade.value = 1; });
 const base = { edge: 0, crouch: .25, steer: 0, speed: 16, tuck: 0, brake: 0, air: 0, airTime: 0, grab: 0, spin: 0, flip: 0, impact: 0, bail: 0, cheer: 0, idle: 0, switchStance: false, load: 1 };
