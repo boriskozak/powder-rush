@@ -2,3 +2,5 @@ node_modules
 dist
 public/models
 __pycache__
+.DS_Store
+*.log
