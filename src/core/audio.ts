@@ -26,13 +26,14 @@ export class Sound {
   hoop(n: number, perfect: boolean) { const p = [0, 2, 4, 7, 9], k = Math.min(n, 14), hz = 392 * 2 ** ((p[k % 5] + 12 * Math.floor(k / 5)) / 12); this.tone(hz, 0, .7, .22); this.tone(hz * 2, .012, .5, .09); this.tone(hz * 1.5, .07, .8, .12); if (perfect) this.tone(hz * 3, .13, .9, .08); this.burst(2600, .28, .1); }
   miss() { this.tone(196, 0, .25, .1, 'triangle'); this.tone(165, .1, .3, .1, 'triangle'); }
   pop(c: number) { this.burst(1300 + c * 900, .16, .3); } land(i: number) { this.burst(500 + i * 40, .22 + i * .02, clamp(.12 + i * .05, 0, .7)); this.tone(62, 0, .18, clamp(i * .04, 0, .4)); }
+  boom() { this.burst(420, 1.5, 1); this.burst(3200, 1.1, .3); this.tone(44, 0, 1.0, .7); this.tone(33, .03, 1.3, .5); }
   crash() { this.burst(900, .7, .7); this.tone(48, 0, .4, .4); } tick(go: boolean) { this.tone(go ? 880 : 440, 0, go ? .5 : .16, .16, 'triangle'); } tap() { this.tone(620, 0, .07, .06, 'triangle'); }
   super() { this.burst(5200, .9, .35); [0, 7, 12, 19, 24].forEach((n, i) => this.tone(196 * 2 ** (n / 12), i * .055, .8, .13, 'sawtooth')); }
   cheer() { [12, 16, 19, 24].forEach((n, i) => this.tone(392 * 2 ** (n / 12), i * .05, .9, .11)); }
   tune(on: boolean) { this.musicOn = on; this.music?.enable(on); }
-  /** Kids get a bright whistle, dogs say hello in their own voice. */
-  hello(v: 'kid' | 'big' | 'small' | 'mid') {
-    const c = this.ctx; if (!c) return; if (v === 'kid') { this.tone(880, 0, .16, .10); this.tone(1318, .10, .3, .10); return; }
+  /** People get a bright whistle, a little lower for grown-ups, dogs say hello in their own voice. */
+  hello(v: 'kid' | 'grown' | 'big' | 'small' | 'mid') {
+    const c = this.ctx; if (!c) return; if (v === 'kid') { this.tone(880, 0, .16, .10); this.tone(1318, .10, .3, .10); return; } if (v === 'grown') { this.tone(587, 0, .16, .11); this.tone(880, .10, .34, .11); return; }
     const [hz, len, n] = v === 'big' ? [165, .20, 2] : v === 'mid' ? [270, .15, 2] : [430, .10, 3];
     for (let i = 0; i < n; i++) { const t = c.currentTime + .03 + i * (len + .11), o = c.createOscillator(), f = c.createBiquadFilter(), g = c.createGain(), b = c.createBufferSource(), bg = c.createGain(); o.type = 'sawtooth'; o.frequency.setValueAtTime(hz * 1.1, t); o.frequency.linearRampToValueAtTime(hz * 1.9, t + len * .3); o.frequency.exponentialRampToValueAtTime(hz * .8, t + len); f.type = 'bandpass'; f.Q.value = 1.6; f.frequency.setValueAtTime(hz * 3, t); f.frequency.linearRampToValueAtTime(hz * 6, t + len * .3); f.frequency.linearRampToValueAtTime(hz * 2.5, t + len); b.buffer = this.noise; bg.gain.value = .5;
       g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.75, t + .012); g.gain.exponentialRampToValueAtTime(.001, t + len); o.connect(f); b.connect(bg).connect(f); f.connect(g).connect(this.out); o.start(t); o.stop(t + len); b.start(t, Math.random()); b.stop(t + len); }

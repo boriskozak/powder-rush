@@ -1,9 +1,9 @@
-<p align="center"><a href="https://boriskozak.github.io/powder-rush/"><img src="docs/splash.jpg" alt="Cleo &amp; Lila's Powder Rush: Lila, Cleo, George, Ruby and Mo flying down the mountain on snowboards"></a></p>
+<p align="center"><a href="https://boriskozak.github.io/powder-rush/"><img src="docs/splash.jpg" alt="Cleo &amp; Lila's Powder Rush: Boris, Lila, Cleo, Hillary, George, Ruby and Mo flying down the mountain on snowboards"></a></p>
 
 <h1 align="center">Cleo &amp; Lila's Powder Rush</h1>
 
 <p align="center"><b>Draw a line down a mountain. Then ride it.</b><br>
-Cleo, Lila, three fearless dogs and 3 km of fresh snow, right in your browser.</p>
+Cleo, Lila, Hillary, Boris, three fearless dogs and 3 km of fresh snow, right in your browser.</p>
 
 <h2 align="center"><a href="https://boriskozak.github.io/powder-rush/">▶ Play it now</a></h2>
 
@@ -22,7 +22,8 @@ Put a finger on the snow and pull. The drone flies ahead as you draw, all the wa
 ## Pick your rider
 Everyone gets three Supermoves a run. One button, one enormous trick.
 
-<table><tr><td align="center" width="20%"><img src="public/art/cleo.webp" width="120" alt="Cleo"><br><b>Cleo</b><br>Goes big, lands clean<br><i>Triple backflip</i></td><td align="center" width="20%"><img src="public/art/lila.webp" width="120" alt="Lila"><br><b>Lila</b><br>All spin, all style<br><i>Double cork 1080</i></td><td align="center" width="20%"><img src="public/art/george.webp" width="120" alt="George"><br><b>George</b><br>Top speed, good boy<br><i>Triple frontflip</i></td><td align="center" width="20%"><img src="public/art/ruby.webp" width="120" alt="Ruby"><br><b>Ruby</b><br>Low, long and fearless<br><i>Sausage roll</i></td><td align="center" width="20%"><img src="public/art/mo.webp" width="120" alt="Mo"><br><b>Mo</b><br>Blue eye, zero brakes<br><i>Fluff tornado</i></td></tr></table>
+<table><tr><td align="center" width="25%"><img src="public/art/cleo.webp" width="120" alt="Cleo"><br><b>Cleo</b><br>Goes big, lands clean<br><i>Triple backflip</i></td><td align="center" width="25%"><img src="public/art/lila.webp" width="120" alt="Lila"><br><b>Lila</b><br>All spin, all style<br><i>Double cork 1080</i></td><td align="center" width="25%"><img src="public/art/hillary.webp" width="120" alt="Hillary"><br><b>Hillary</b><br>Glam on, goggles up<br><i>Too Cool</i></td><td align="center" width="25%"><img src="public/art/boris.webp" width="120" alt="Boris"><br><b>Boris</b><br>Black tie, deep powder<br><i>The Dad Bomb</i></td></tr></table>
+<table><tr><td align="center" width="25%"><img src="public/art/george.webp" width="120" alt="George"><br><b>George</b><br>Top speed, good boy<br><i>Triple frontflip</i></td><td align="center" width="25%"><img src="public/art/ruby.webp" width="120" alt="Ruby"><br><b>Ruby</b><br>Low, long and fearless<br><i>Sausage roll</i></td><td align="center" width="25%"><img src="public/art/mo.webp" width="120" alt="Mo"><br><b>Mo</b><br>Blue eye, zero brakes<br><i>Fluff tornado</i></td></tr></table>
 
 ## Race on the couch
 Two iPads, same Wi-Fi. Tap **Race together** on both and hold the screens face to face. Each one scans the other's code, and then you're on the same line, side by side. The iPads talk straight to each other, with no game server and no sign-in.
@@ -34,7 +35,8 @@ Golden hour, bluebird midday, or alpenglow with the sun going down behind the pe
 
 <table>
 <tr><td width="50%"><img src="docs/alpenglow.jpg" alt="Lila upside down in a double cork under a pink evening sky"></td><td width="50%"><img src="docs/mo.jpg" alt="Mo spinning through a hoop under a clear blue sky"></td></tr>
-<tr><td width="50%"><img src="docs/george.jpg" alt="George mid-frontflip, high above the valley"></td><td width="50%"><img src="docs/riders.jpg" alt="The rider picker, with Cleo ready on the snow"></td></tr>
+<tr><td width="50%"><img src="docs/too-cool.jpg" alt="Hillary in sunglasses blowing a kiss that turns into hearts"></td><td width="50%"><img src="docs/dad-bomb.jpg" alt="Boris in a tuxedo snow jacket, arms up after The Dad Bomb"></td></tr>
+<tr><td width="50%"><img src="docs/george.jpg" alt="George mid-frontflip, high above the valley"></td><td width="50%"><img src="docs/riders.jpg" alt="The rider picker, with Hillary ready on the snow"></td></tr>
 </table>
 
 ## Controls
@@ -50,7 +52,7 @@ Golden hour, bluebird midday, or alpenglow with the sun going down behind the pe
 <sub>Every picture here is the game itself, drawn at its higher detail settings. The game picks a lighter setting for tablets and phones to keep the ride smooth.</sub>
 
 ## Under the hood
-TypeScript, Three.js and WebGL 2, with no backend. The mountain, dogs, fur, snow gear, music and textures are original and made by code. Cleo and Lila's faces, eyes and hair start from [CC0 MakeHuman assets](https://github.com/ffunch/vrm-avatar-maker/blob/main/ASSETS.md), shaped from written settings with [VRM Avatar Maker](https://github.com/ffunch/vrm-avatar-maker) (MIT) and shaded by the game. No photos were used.
+TypeScript, Three.js and WebGL 2, with no backend. The mountain, dogs, fur, snow gear, music and textures are original and made by code. The people's faces, eyes and hair start from [CC0 MakeHuman assets](https://github.com/ffunch/vrm-avatar-maker/blob/main/ASSETS.md), shaped from written settings with [VRM Avatar Maker](https://github.com/ffunch/vrm-avatar-maker) (MIT) and shaded by the game. No photos were used.
 
     npm install
     npm run dev       # play at the printed address
@@ -61,8 +63,8 @@ TypeScript, Three.js and WebGL 2, with no backend. The mountain, dogs, fur, snow
 - `src/route` drawing, smoothing, booters, hoops, the dye line. `src/rider` physics, procedural animation, outfits.
 - `src/camera/drone.ts` every camera move. `src/fx` tracks and powder. `src/game` loop, scoring. `src/core` quality tiers, input, sound.
 - `tools/bake` Python that sculpts the terrain, textures and `assets-src/rider.glb` (packed for the web by `tools/pack.mjs`).
-- `tools/bake/avatars.mjs` holds the written settings for Cleo and Lila's heads, and `heads.py` fits them to the helmet, bones and hair springs. `src/rider/face.ts` is their skin, eyes and hair.
-- `tools/*.mjs` browser tests: `run` (full autopilot runs), `play` (screenshots), `draw` (touch), `close` (rider studio), `lab` (mountain viewfinder), `shots` and `shots-race` (the pictures above). They expect `npx vite --port 5173`.
+- `tools/bake/avatars.mjs` holds the written settings for the people's heads, and `heads.py` fits them to the helmet, bones and hair springs. `src/rider/face.ts` is their skin, eyes and hair.
+- `tools/*.mjs` browser tests: `run` (full autopilot runs), `play` (screenshots), `draw` (touch), `close` (rider studio), `lab` (mountain viewfinder), `shots` and `shots-race` (the pictures above), `moves` (a Supermove, frame by frame). They expect `npx vite --port 5173`.
 - `src/game/duo.ts` two-player races, `src/game/rival.ts` the other rider replayed from messages, `src/net` the connection.
 
 ### How two-player racing connects
@@ -76,4 +78,4 @@ Where a page host offers its own live room and blocks WebRTC, `src/net/link.ts` 
 Every push to `main` builds the game and publishes it with `.github/workflows/pages.yml`. In the repository's Settings, Pages, the source must be "GitHub Actions".
 
 ### What's next
-Possible next steps: a terrain park, and more lifelike Cleo and Lila.
+Possible next steps: a terrain park.

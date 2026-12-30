@@ -6,7 +6,7 @@ import type { Forest, Obstacle } from '../world/forest';
 export interface Controls { x: number; y: number; jump: boolean; grab: boolean }
 export type RideEvent = { type: 'pop'; charge: number } | { type: 'takeoff' } | { type: 'land'; impact: number; air: number; spins: number; flips: number; grab: number; clean: boolean; super?: string } | { type: 'super'; name: string } | { type: 'bail'; why: string } | { type: 'skim' };
 /** A signature trick: whole turns about each axis, done by the time you touch down. */
-export interface SuperMove { name: string; flips: number; spins: number; rolls: number }
+export interface SuperMove { name: string; flips: number; spins: number; rolls: number; act?: 'cool' | 'bomb' }
 const G = 9.81, STEP = 1 / 120, FLOAT = .82;
 
 /** Board on snow: gravity feeds speed, the edge turns speed into direction, and the terrain decides when you fly. */

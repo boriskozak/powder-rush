@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { atmospheric } from '../render/atmosphere';
 
-export interface Look { name: string; jacket: string; yoke: string; accent: string; pants: string; helmet: string; boots: string; gaiter: string; hair: string; hairTip: string; skin: string; eye: string; lensA: string; lensB: string; boardA: string; boardB: string; boardC: string; floral: boolean }
+export interface Look { name: string; jacket: string; yoke: string; accent: string; pants: string; helmet: string; boots: string; gaiter: string; hair: string; hairTip: string; skin: string; eye: string; lensA: string; lensB: string; boardA: string; boardB: string; boardC: string; floral: boolean; sequins?: boolean; tux?: boolean; lips?: [string, number]; lipY?: number; brow?: number; grin?: number; lid?: number; teeth?: number; greyEyes?: boolean }
 /** How much snow is stuck to the riders right now. */
 export const SNOWED = { uCake: { value: 0 } };
 const lin = (c: string) => new THREE.Color(c);
@@ -27,6 +27,15 @@ const FLORAL = `{ vec2 fp = B.z > 0.0 ? B.xy : B.xy + 3.7; for (int k = 0; k < 2
       if (h.x > (k == 0 ? 0.25 : 0.5)) { c = mix(c, fc, S((pet - r) / sc)); c = mix(c, vec3(0.92, 0.62, 0.10), S((0.07 - r) / sc)); }
       else { float lf = max(abs(o.x * cos(h.y * 6.0) + o.y * sin(h.y * 6.0)) * 3.0, abs(o.y * cos(h.y * 6.0) - o.x * sin(h.y * 6.0))); c = mix(c, vec3(0.05, 0.16, 0.12), S((0.15 - lf) / sc)); } } }`;
 
+// a dinner jacket, as far as a snow jacket can be one: shirt front, satin lapels, studs, bow tie and a pocket square
+const TUX = ` if (B.z > 0.0) { c = arm > -0.215 ? cB : cA; float v = (B.y - 1.135) * 0.36, sh = v - X; c = mix(c, cB * 1.6 + 0.012, S(0.042 - abs(sh + 0.030)) * S(B.y - 1.135)); c = mix(c, vec3(0.86, 0.85, 0.82) * (0.93 + 0.07 * step(0.5, fract(X * 55.0))), S(sh) * S(B.y - 1.135));
+      if (sh > 0.0) c = mix(c, vec3(0.02), S(0.0062 - length(vec2(B.x, fract((B.y - 1.19) * 15.0) / 15.0 - 0.033)))); c = mix(c, vec3(0.05), S(0.0105 - length(vec2(B.x, B.y - 1.10))));
+      float bow = (0.011 + X * 0.36) - abs(B.y - 1.405); c = mix(c, vec3(0.014), S(bow) * S(0.066 - X)); c = mix(c, vec3(0.05), S(0.0115 - X) * S(0.0125 - abs(B.y - 1.405)));
+      c = mix(c, vec3(0.86, 0.85, 0.82), S(0.021 - abs(B.x - 0.125)) * S(B.y - 1.262) * S(1.285 + 0.6 * abs(B.x - 0.125) - B.y)); }`;
+// hundreds of tiny mirrors, each facing its own way
+const SEQUINS = `{ vec2 q = (abs(vBN.x) > abs(vBN.z) ? B.zy : B.xy) * vec2(235.0, 200.0); q.y += sin(q.x * 0.35) * 0.8; vec2 id = floor(q), f = fract(q) - 0.5; vec3 h = fract(sin(vec3(dot(id, vec2(127.1, 311.7)), dot(id, vec2(269.5, 183.3)), dot(id, vec2(74.7, 246.1)))) * 43758.5453); float band = smoothstep(0.25, 0.6, h.z + 0.35 * sin(id.x * 0.9 + sin(id.y * 0.11) * 3.0)), fine = 1.0 - smoothstep(0.35, 1.1, fwidth(q.x) + fwidth(q.y));
+      sequin = band * smoothstep(0.5, 0.36, length(f)) * mix(0.5, 1.0, fine); normal = normalize(normal + (viewMatrix * vec4(h - 0.5, 0.0)).xyz * 1.5 * sequin); }`;
+
 /** One cloth/plastic/skin shader family. Seams, colour blocks and weave are drawn from the bind pose, so they stay razor sharp. */
 export function dress(part: string, l: Look, weave: THREE.Texture): THREE.Material {
   const cloth = ['jacket', 'pants', 'gloves', 'gaiter', 'strap'].includes(part);
@@ -41,10 +50,10 @@ export function dress(part: string, l: Look, weave: THREE.Texture): THREE.Materi
   };
   const paint: Record<string, string> = {
     jacket: `float X = abs(B.x), arm = X * 0.8 - B.y * 0.6; ${l.floral ? FLORAL.replaceAll('c = mix(c,', 'cf = mix(cf,').replace('{ vec2 fp', 'vec3 cf = cA; { vec2 fp') : 'vec3 cf = cA;'} c = cf; float yk = B.y - (1.235 + 0.10 * X + (B.z > 0.0 ? -0.35 : 0.15) * X * X * 6.0);
-      c = mix(cf, cB, ${l.floral ? '0.0 * ' : ''}S(yk) * (1.0 - S(X - 0.335 + (1.30 - B.y) * 0.2)));  c = mix(c, cC, ${l.floral ? '0.0 * ' : ''}S(0.0075 - abs(yk + 0.013)) * (1.0 - S(X - 0.335 + (1.30 - B.y) * 0.2)));
+      c = mix(cf, cB, ${l.floral || l.tux ? '0.0 * ' : ''}S(yk) * (1.0 - S(X - 0.335 + (1.30 - B.y) * 0.2)));  c = mix(c, cC, ${l.floral || l.tux ? '0.0 * ' : ''}S(0.0075 - abs(yk + 0.013)) * (1.0 - S(X - 0.335 + (1.30 - B.y) * 0.2)));
       c = mix(c, cB, S(arm + 0.215)); c = mix(c, cC, S(0.006 - abs(arm + 0.228))); c = mix(c, cB, S(0.812 - B.y) * (1.0 - S(X - 0.27)));
       if (B.z > 0.0) { c = mix(c, vec3(0.03), S(0.0042 - abs(B.x)) * S(1.46 - B.y)); float tag = max(abs(B.x - 0.08) - 0.018, abs(B.y - 1.262) - 0.009); c = mix(c, cC, S(-tag)); }
-      else { float r = length((B.xy - vec2(0.0, 1.10)) * vec2(1.0, 1.0)); float mt = B.y - 1.075 - 0.045 * (1.0 - abs(fract(B.x * 13.0 + 0.5) * 2.0 - 1.0)); c = mix(c, cC, S(0.075 - r) * S(mt)); c = mix(c, cC, S(0.004 - abs(r - 0.083))); }`,
+      else { float r = length((B.xy - vec2(0.0, 1.10)) * vec2(1.0, 1.0)); float mt = B.y - 1.075 - 0.045 * (1.0 - abs(fract(B.x * 13.0 + 0.5) * 2.0 - 1.0)); c = mix(c, cC, S(0.075 - r) * S(mt)); c = mix(c, cC, S(0.004 - abs(r - 0.083))); }${l.tux ? TUX : ''}`,
     pants: `if (B.y > 0.868) discard; c = mix(cA, cC, S(0.0035 - abs(B.z - 0.012)) * S(abs(B.x) - 0.24) * 0.8); c = mix(c, cA * 0.55, S(0.19 - B.y));`,
     boots: 'c = mix(cA, cB * 0.85, S(0.072 - B.y)); c = mix(c, cC, S(0.013 - length(vec2(abs(B.x) - 0.27, B.y - 0.205))) * S(B.z));',
     gloves: 'float a = abs(B.x) * 0.8 - B.y * 0.6; c = mix(cA, cB, S(-0.128 - a)); c = mix(c, cC, S(0.0035 - abs(a + 0.128)));',
@@ -61,9 +70,11 @@ export function dress(part: string, l: Look, weave: THREE.Texture): THREE.Materi
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vBind, vBN; varying vec2 vWear; attribute vec4 color; ${isBoard ? 'attribute vec2 uv; varying vec2 vMapU;' : ''}`.replace('attribute vec2 uv; ', ''))
       .replace('#include <begin_vertex>', `#include <begin_vertex>\nvBind = position; vBN = normal; vWear = color.xy; ${isBoard ? 'vMapU = uv;' : ''}`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vBind, vBN; varying vec2 vWear; uniform vec3 cA, cB, cC; uniform sampler2D tWeave; uniform float uCake; float kc(vec3 p){ return fract(sin(dot(floor(p), vec3(127.1, 311.7, 74.7))) * 43758.5453); } ${isBoard ? 'varying vec2 vMapU; uniform sampler2D tTop, tBase;' : ''}
-        float S(float d){ return clamp(d / max(fwidth(d), 1e-5) + 0.5, 0.0, 1.0); }`)
+        ${l.sequins ? 'float sequin = 0.0;' : ''} float S(float d){ return clamp(d / max(fwidth(d), 1e-5) + 0.5, 0.0, 1.0); }`)
       .replace('#include <map_fragment>', `vec3 B = vBind, c = cA; ${paint[part]} ${`{ float lvl = uCake * (0.62 - B.y) / 0.55, g = kc(B * 210.0) * 0.45 + kc(B * 60.0) * 0.55; c = mix(c, vec3(0.88, 0.91, 0.95), smoothstep(g - 0.05, g + 0.12, lvl * 0.85) * step(0.02, lvl)); }`} diffuseColor.rgb = c * mix(0.62, 1.0, smoothstep(0.15, 0.6, vWear.y));`)
-      .replace('#include <normal_fragment_maps>', cloth ? `{ vec2 bu = abs(vBN.x) > abs(vBN.z) ? B.zy : B.xy; vec2 w1 = texture2D(tWeave, bu * 4.2).xy - 0.5, w2 = texture2D(tWeave, bu * 15.0).xy - 0.5; normal = normalize(normal + (viewMatrix * vec4(w1.x + w2.x * 0.5, w1.y + w2.y * 0.5, w1.x - w1.y, 0.0)).xyz * ${part === 'jacket' ? '0.34' : '0.42'}); }` : '')
+      .replace('#include <normal_fragment_maps>', cloth ? `{ vec2 bu = abs(vBN.x) > abs(vBN.z) ? B.zy : B.xy; vec2 w1 = texture2D(tWeave, bu * 4.2).xy - 0.5, w2 = texture2D(tWeave, bu * 15.0).xy - 0.5; normal = normalize(normal + (viewMatrix * vec4(w1.x + w2.x * 0.5, w1.y + w2.y * 0.5, w1.x - w1.y, 0.0)).xyz * ${part === 'jacket' ? '0.34' : '0.42'}); }${l.sequins && part === 'jacket' ? SEQUINS : ''}` : '')
+      .replace('#include <lights_physical_fragment>', l.sequins && part === 'jacket' ? `#include <lights_physical_fragment>
+        material.roughness = mix(material.roughness, 0.16, sequin); material.specularColor = mix(material.specularColor, mix(cA * 6.0 + 0.25, cC, 0.35), sequin);` : '#include <lights_physical_fragment>')
       .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= vWear.x; reflectedLight.indirectSpecular *= vWear.x * vWear.x; reflectedLight.directDiffuse *= mix(0.6, 1.0, vWear.x);');
-  }, 'rider-' + part + (l.floral && part === 'jacket' ? '-floral' : ''));
+  }, 'rider-' + part + (part !== 'jacket' ? '' : l.floral ? '-floral' : l.tux ? '-tux' : l.sequins ? '-sequins' : ''));
 }

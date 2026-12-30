@@ -46,7 +46,7 @@ export class Game {
     this.holder.add(this.pivot); w.scene.add(this.holder, this.ribbon.mesh, this.hoops.group, this.spray.mesh, this.flakes.points); this.ribbon.mesh.visible = false;
     this.planner = new Planner(this.renderer.domElement, this.drone, w.field); this.planner.onChange = () => this.planChanged();
     this.mood = clamp(+(store.get('light') ?? 0) || 0, 0, MOODS.length - 1); this.mount(this.rig); if (this.mood) w.setMood(MOODS[this.mood]);
-    this.duo = new Duo(this); this.wire(); this.resize(); addEventListener('resize', () => this.resize()); step(.94, 'Waxing five boards'); await this.warm(); step(1, 'Ready'); this.gate();
+    this.duo = new Duo(this); this.wire(); this.resize(); addEventListener('resize', () => this.resize()); step(.94, 'Waxing seven boards'); await this.warm(); step(1, 'Ready'); this.gate();
     this.renderer.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); $('loadmsg').textContent = 'The graphics chip reset. Reload the page to ride again.'; this.show('load'); this.lost = true; });
     let last = performance.now(); const loop = (now: number) => { if (this.lost) return; requestAnimationFrame(loop); if (this.manualClock) return; const raw = (now - last) / 1000; last = now; this.duo.tick(raw); this.adapt((now - this.lastRaw) / 1000); this.lastRaw = now; this.frame(this.pacer.step(raw)); }; requestAnimationFrame(loop);
     document.addEventListener('visibilitychange', () => { if (document.hidden && this.screen === 'ride' && !this.duo.racing) this.pause(); });
@@ -130,7 +130,7 @@ export class Game {
     if (this.wait > 0) { this.wait -= dt; const b = Math.ceil(this.wait); if (b !== this.beat && b <= 3) { this.beat = b; const e = $('count'); e.textContent = b > 0 ? String(b) : 'Drop!'; e.classList.remove('hit'); void e.offsetWidth; e.classList.add('hit'); this.sound.tick(b <= 0); } if (this.wait > 0) return; p.vel.addScaledVector(r.dir(4), 6.5); }
     const c = this.auto ? this.pilot() : this.input.read(); this.prev.copy(p.pos); p.update(dt, c);
     for (const e of p.events) {
-      if (e.type === 'pop') this.sound.pop(e.charge); else if (e.type === 'super') { this.sound.super(); this.drone.kick(.35); this.burst(80); this.slow = .8; } else if (e.type === 'land' && e.super) { this.sound.land(14); this.sound.cheer(); this.score.super(e.super, e.air); this.drone.kick(.6); this.burst(110); this.slow = 0; } else if (e.type === 'land') { this.sound.land(e.impact); this.score.land(e.air, e.spins, e.flips, e.grab, e.clean); this.drone.kick(clamp(e.impact / 16)); this.burst(Math.min(60, 10 + e.impact * 5)); } else if (e.type === 'skim') this.score.skim();
+      if (e.type === 'pop') this.sound.pop(e.charge); else if (e.type === 'super') { this.sound.super(); this.encore = -1; this.drone.kick(.35); this.burst(80); this.drone.show = CREW[this.look].move.act  ? (p.switchStance ? -1 : 1) : 0; this.slow = .8; } else if (e.type === 'land' && e.super) { this.sound.land(14); this.sound.cheer(); this.score.super(e.super, e.air); this.drone.kick(.6); this.burst(110); this.slow = 0; const act = CREW[this.look].move.act; this.encore = 0; if (act === 'cool') { this.drone.linger = this.duo.racing ? .2 : 1.4; this.slow = .7; } else if (act === 'bomb') { this.drone.linger = this.duo.racing ? .2 : .9; this.slow = .5; this.drone.kick(1.5); this.sound.boom(); this.boom(p.pos, p.vel.x, p.vel.z); } } else if (e.type === 'land') { this.sound.land(e.impact); this.score.land(e.air, e.spins, e.flips, e.grab, e.clean); this.drone.kick(clamp(e.impact / 16)); this.burst(Math.min(60, 10 + e.impact * 5)); } else if (e.type === 'skim') this.score.skim();
       else if (e.type === 'bail') { this.score.bail(e.why); this.sound.crash(); this.drone.kick(.9); this.burst(90); if (this.next < r.hoops.length) this.hoops.state(this.next, 1); }
     }
     p.events.length = 0;
@@ -178,6 +178,9 @@ export class Game {
   private animate(dt: number) {
     const p = this.phys, o = this.pose, idle = this.screen === 'title' || this.screen === 'plan' || this.screen === 'duo', live = this.screen === 'ride' || this.screen === 'pause';
     Object.assign(o, { edge: p.edge * clamp(p.speed / 9), crouch: idle ? .12 : .20 + p.crouch + smooth(6, 26, p.speed) * .14, steer: -p.edge, speed: p.speed, tuck: p.tuck * smooth(5, 15, p.speed), brake: p.brake, air: p.grounded ? 0 : smooth(.05, .25, p.airTime), airTime: p.airTime, grab: !p.grounded && p.airTime > .12 && (this.auto ? true : this.input.read().grab) ? 1 : 0, spin: p.spinRate, flip: p.flipRate, impact: p.impact, bail: p.bail > 0 && p.bail < 1.7 ? 1 : 0, cheer: this.screen === 'done' && this.finish > .9 ? 1 : 0, idle: idle ? 1 : 0, switchStance: p.switchStance, load: p.load }); if (p.super) o.crouch = .8;
+    const act = CREW[this.look].move.act, sm = p.super, e = this.encore; o.cool = o.kiss = o.ball = 0; if (p.bail > 0 || idle) this.encore = -1; else if (e >= 0) this.encore += dt;
+    if (act === 'cool') { if (sm) { o.cool = Math.max(.001, Math.min(.99, sm.u)); o.crouch = .5; } else if (e >= 0 && e < 5) { o.cool = 1; o.kiss = clamp((e - .1) / 2.2); if (o.kiss >= 1) o.kiss = 0; o.crouch *= 1 - .7 * smooth(0, .3, e) * smooth(2, 1.5, e); } }
+    if (act === 'bomb') { if (sm) o.ball = smooth(.02, .10, sm.u) * (1 - smooth(.93, .99, sm.u)); else if (e >= 0 && e < 1.9) { if (e < .38 && p.grounded) this.boom(p.pos, p.vel.x, p.vel.z, Math.min(.5, dt * 4)); o.cheer = Math.max(o.cheer, smooth(.35, .6, e) * smooth(1.9, 1.5, e)); } }
     if (live && this.wait > 0) o.crouch = .18 + .25 * smooth(1.2, 0, this.wait);
     this.rig.update(dt, o);
     // board frame: up from the snow, nose from heading, then edge angle about the rail
@@ -202,6 +205,12 @@ export class Game {
   powder(o: Rival, dt: number) {
     const p = o.holder.position, d = p.distanceTo(this.holder.position), e = Math.abs(o.edge), R = Math.random; if (!o.grounded || o.speed < 3 || d > 30) this.tracks.lift(1); else this.tracks.press(p.x, p.z, .13 - e * .05, .34 + e * .5, clamp(-o.edge * 1.5, -1, 1), 1);
     if (!o.grounded || d > 90) return; this.rivalAcc += clamp((o.speed - 5) / 20) * (e * .75 + .015) * (this.q.spray / 14) * dt; let n = Math.min(40, Math.floor(this.rivalAcc)); this.rivalAcc -= Math.floor(this.rivalAcc); while (n-- > 0) { const puff = R() < .5; this.spray.emit(p.x + (R() - .5) * 1.2, p.y + .04, p.z + (R() - .5) * 1.2, (R() - .5) * 5 * e, (1.4 + R() * 3) * (.35 + e), o.speed * .4 + (R() - .5) * 2, puff ? .7 + R() : .45 + R() * .6, puff ? 1 : 0); }
+  }
+  /** Seconds since a Supermove landed, for whatever the rider does next. Below zero there is nothing going on. */
+  private encore = -1;
+  /** The Dad Bomb lands: a crown of powder, a ring racing out over the snow and a cloud that hangs. */
+  boom(at: THREE.Vector3, vx: number, vz: number, much = 1) {
+const R = Math.random, n = Math.min(340, this.q.spray * .22) * much; for (let i = 0; i < n; i++) { const a = R() * 6.28, t = i % 7, ring = t < 2, lump = t > 4, v = ring ? 5 + R() * 6 : lump ? 2 + R() * 6 : 1 + R() * 4, up = ring ? .8 + R() * 2 : lump ? 3 + R() * 8 : 3 + R() * 8, k = lump ? .7 + R() * .5 : 1 + R() * .7; this.spray.emit(at.x + Math.cos(a) * 1.2 + vx * .03, at.y + .1, at.z + Math.sin(a) * 1.2 + vz * .03, vx * k + Math.cos(a) * v, up, vz * k + Math.sin(a) * v, lump ? 1 + R() * .8 : 1 + R() * 1.4, lump ? 2 : ring ? 1 : 3); }
   }
   private burst(n: number) { const p = this.phys, R = Math.random; for (let i = 0; i < n; i++) { const a = R() * 6.28, v = 1 + R() * 3.4; this.spray.emit(p.pos.x + Math.cos(a) * .3, p.pos.y + .05, p.pos.z + Math.sin(a) * .3, p.vel.x * .6 + Math.cos(a) * v, 1 + R() * 3.2, p.vel.z * .6 + Math.sin(a) * v, .5 + R() * 1.1, i % 2 ? 1 : 0); } }
 

@@ -11,6 +11,8 @@ export type Shot = 'title' | 'plan' | 'chase' | 'finish';
 /** Every camera move in the game, flown as one drone so cuts become glides. */
 export class Drone {
   readonly cam = new THREE.PerspectiveCamera(55, 1, .3, 16000); focus = V(); shadow = 90; cell = .5; shot: Shot = 'title';
+  /** Which side to film a Supermove from (0: either), and how long to stay there after the landing. */
+  show = 0; linger = 0; private snug = 1;
   private look = V(); private was = V(); private drift = V(); private t = 0; private blend = 1; private fromP = V(); private fromL = V(); private fromF = 55; private blendTime = 1.6; private head = V(0, 0, 1); private roll = 0; private shake = 0; private boom = 0; view = 0; tall = 1.42; private cine = 0; private side = 1;
   plan = { x: 0, z: 520, dist: 760 }; private planNow = { x: 0, z: 520, dist: 760 };
   constructor(private field: Heightfield) {}
@@ -38,9 +40,9 @@ export class Drone {
       this.boom = damp(this.boom, r.grounded ? 0 : Math.min(1, r.airTime * 1.2), r.grounded ? 1.8 : 3, dt);
       const near = this.view === 1, fit = .62 + .27 * this.tall, back = fit * ((near ? 2.9 : 3.7) + k * (near ? .7 : .9) + tall * .9) + this.boom * 1.8 * (1 - this.cine), high = fit * ((near ? 1.35 : 1.95) + k * .55 + tall * .5) + this.boom * .8;
       // a Supermove earns its own shot: the drone swings out to the side and holds you in frame
-      if (r.super && this.cine < .02) this.side = r.super.spins || Math.random() < .5 ? -1 : 1; this.cine = damp(this.cine, r.super ? 1 : 0, r.super ? 2.6 : 1.7, dt); const swing = this.cine * 1.05 * this.side, hx = this.head.x * Math.cos(swing) + this.head.z * Math.sin(swing), hz = this.head.z * Math.cos(swing) - this.head.x * Math.sin(swing), arm = V(hx, 0, hz);
+      if (r.super && this.cine < .02) this.side = this.show || (r.super.spins || Math.random() < .5 ? -1 : 1); if (r.super) this.linger = 0; else if (this.linger > 0) this.linger -= dt; if (r.bail > 0) this.linger = 0; const star = r.super || this.linger > 0; this.cine = damp(this.cine, star ? 1 : 0, star ? 2.6 : 1.7, dt); this.snug = damp(this.snug, this.show && this.linger > 0 ? .70 : 1, 3, dt); const swing = this.cine * (this.show ? 1.75 : 1.05) * this.side, hx = this.head.x * Math.cos(swing) + this.head.z * Math.sin(swing), hz = this.head.z * Math.cos(swing) - this.head.x * Math.sin(swing), arm = V(hx, 0, hz);
       const n = r.normal, slope = -(n.x * this.head.x + n.z * this.head.z) / n.y; // drop per metre ahead
-      P.copy(r.pos).addScaledVector(arm, -lerp(back, 2.1 + this.tall * 1.7 + tall * .8, this.cine)).add(V(0, high * (1 - this.cine * .7) - slope * back * .72 * (1 - this.cine), 0)); L.copy(r.pos).addScaledVector(this.head, 7.5 + k * 5).add(V(0, .95 + slope * (7.5 + k * 5) * .82 + (near ? .3 : 0), 0)); L.lerp(V(r.pos.x, r.pos.y + this.tall * .5, r.pos.z), .96 * (1 - (1 - this.cine) ** 4));
+      P.copy(r.pos).addScaledVector(arm, -lerp(back, (2.1 + this.tall * 1.7 + tall * .8) * this.snug, this.cine)).add(V(0, high * (1 - this.cine * .7) - slope * back * .72 * (1 - this.cine), 0)); L.copy(r.pos).addScaledVector(this.head, 7.5 + k * 5).add(V(0, .95 + slope * (7.5 + k * 5) * .82 + (near ? .3 : 0), 0)); L.lerp(V(r.pos.x, r.pos.y + this.tall * .5, r.pos.z), .96 * (1 - (1 - this.cine) ** 4));
       P.addScaledVector(this.drift, 1 / 16); L.addScaledVector(this.drift, 1 / 13); fov = lerp(lerp(52, 65, k * k * .55 + k * .45), 52, this.cine); U.uClear.value = lerp(3, 9, this.cine); this.roll = damp(this.roll, -r.edge * .055 * k, 4, dt);
     } else { const a = this.t * .30 + 2.5 + Math.atan2(r.vel.x, r.vel.z); P.copy(r.pos).add(V(Math.sin(a) * 6.2, 1.9 + Math.sin(this.t * .2) * .5, Math.cos(a) * 6.2)); L.copy(r.pos).add(V(0, this.cam.aspect < 1 ? .1 : this.tall * .62, 0)); fov = 48 - (1.42 - this.tall) * 12; }
     if (this.shot !== 'chase') this.roll = damp(this.roll, 0, 3, dt);

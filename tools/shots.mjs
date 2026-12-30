@@ -7,7 +7,7 @@ for (const job of jobs) {
   const [who, seed, mood] = job.split(':').map(Number), p = await b.newPage({ viewport: { width: w, height: h } }); p.on('pageerror', (e) => console.log('ERR', e.stack.slice(0, 500)));
   await p.goto(`http://127.0.0.1:5173/?detail=${process.env.DETAIL ?? 'ultra'}`); await p.waitForFunction('window.powderReady', null, { timeout: 180000 });
   await p.evaluate(async ([who, seed, mood]) => {
-    const g = powder; g.manualClock = true; while (g.rigs.size < 5) await new Promise((r) => setTimeout(r, 200)); await g.pick(who); g.mood = mood; g.ownMood();
+    const g = powder; g.manualClock = true; while (g.rigs.size < 7) await new Promise((r) => setTimeout(r, 200)); await g.pick(who); g.mood = mood; g.ownMood();
     window.run = (s) => { for (let t = 0; t < s; t += 1 / 60) g.frame(1 / 60, false); }; g.toTitle(true); g.toPlan(true); const N = Date.now; Date.now = () => seed; bAuto.click(); Date.now = N; run(3);
   }, [who, seed, mood]);
   const snap = async (n) => { await p.evaluate(() => { const g = powder; g.post.final.uniforms.fade.value = 1; tips.classList.add('gone'); keys.classList.add('gone'); for (let i = 0; i < 2; i++) g.frame(1 / 240); }); await p.screenshot({ path: `${out}/${who}_${n}.png`, timeout: 120000 }); };
