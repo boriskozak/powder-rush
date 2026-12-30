@@ -1,6 +1,6 @@
 export const clamp = (x: number, a = 0, b = 1) => (x < a ? a : x > b ? b : x);
 export const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
-export const smooth = (a: number, b: number, x: number) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
+export const smooth = (a: number, b: number, x: number) => { if (a === b) return x < a ? 0 : 1; const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 /** Frame-rate independent approach: fraction of the gap closed in dt at the given rate. */
 export const damp = (a: number, b: number, rate: number, dt: number) => lerp(a, b, 1 - Math.exp(-rate * dt));
 export const wrapPi = (a: number) => { a = (a + Math.PI) % (Math.PI * 2); return a < 0 ? a + Math.PI : a - Math.PI; };
@@ -28,6 +28,6 @@ export function valueNoise(x: number, y: number) {
 }
 export function fbm(x: number, y: number, oct = 4) {
   let a = 0.5, s = 0, n = 0;
-  for (let i = 0; i < oct; i++) { s += a * valueNoise(x, y); n += a; a *= 0.5; x = x * 2.03 + 17.1; y = y * 2.03 - 9.7; }
+  for (let i = 0; i < Math.max(1, oct); i++) { s += a * valueNoise(x, y); n += a; a *= 0.5; x = x * 2.03 + 17.1; y = y * 2.03 - 9.7; }
   return s / n;
 }
