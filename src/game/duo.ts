@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { clamp } from '../core/math';
-import { findLobby, openLink, type Link, type Mate } from '../net/link';
+import { Pairing, type Step } from '../net/direct';
+import { findLobby, openLink, route, type Link, type Mate } from '../net/link';
 import { CREW } from '../rider/crew';
 import type { Rig } from '../rider/rig';
 import { resample } from '../route/route';
@@ -24,6 +25,10 @@ function read(m: Mate): Seat | null {
   const ok = line.length >= 40 && line.length <= 480 && line.every((n, i) => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) <= (i % 2 ? 31000 : 9500));
   return { id: m.id, t: num(b.t, 0, 1e15), rider: Math.max(0, CREW.findIndex((c) => c.id === b.rider)), race: ok ? { id: num(r.id), who, line, mood: num(r.mood, 0, 2) | 0 } : null, drawing: b.drawing === true, ready: num(b.ready), go: num(b.go), done: d.id ? { id: num(d.id), time: num(d.time, 0, 36000), pts: num(d.pts), hoops: num(d.hoops, 0, 999) } : null, again: num(b.again) };
 }
+const STEPS: Record<Step, string> = {
+  camera: 'Allow the camera, so this iPad can read the code on the other one.', look: 'Tap Race together on the other iPad too. Then hold the two iPads face to face, about a foot apart.', shown: 'Got it! Hold still while the other iPad reads this one.',
+  joining: 'Connecting', slow: 'That didn’t connect. Check that both iPads are on the same Wi-Fi. Trying again.', nocamera: 'Pairing needs the camera. Allow it for this page in the browser’s settings, then leave and try again.',
+};
 const clock = (t: number) => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
 
 /** Two players, two screens, one mountain. Each screen runs its own rider; the other one is replayed from messages.
@@ -33,7 +38,7 @@ export class Duo {
   rival: Rival | null = null; private hudT = 0; private shown = ''; private v = new THREE.Vector3();
   constructor(private g: Game) {
     void findLobby(); const on = (id: string, f: () => void) => $(id).addEventListener('click', () => { g.sound.tap(); f(); });
-    on('bDuo', () => void this.open()); on('bDuoOut', () => this.leave()); on('bOut2', () => this.leave()); on('bOut3', () => this.leave()); on('meCard', () => this.swap());
+    on('bDuo', () => void this.open()); on('bDuoOut', () => this.leave()); on('bOut2', () => this.leave()); on('bOut3', () => this.leave()); on('meCard', () => this.swap()); on('bFlip', () => void this.pairing?.flip().catch(() => this.paint(STEPS.nocamera)));
     on('bDuoDraw', () => { this.tell({ drawing: true }); g.toPlan(true); }); on('bDuoQuick', () => { g.toPlan(true); g.invent(); this.propose(); });
   }
   private blank(): Seat { return { id: '', t: 0, rider: 0, race: null, drawing: false, ready: 0, go: 0, done: null, again: 0 }; }
@@ -43,13 +48,20 @@ export class Duo {
   private get first() { const a = this.me, b = this.mate; return !b || a.t < b.t || a.t === b.t && a.id < b.id; }
 
   async open() {
-    const n = ++this.opening; this.on = true; document.body.classList.add('duo'); this.lobby(); this.paint('Connecting'); const slow = setTimeout(() => n === this.opening && !this.link && this.paint('Still connecting'), 4000);
-    const l = await openLink('powder-duo'); clearTimeout(slow); if (n !== this.opening) return l?.leave();
-    if (!l) return this.paint('Can’t connect for a race. On both iPads, sign in to the same Claude account in the browser, open the game’s link and try again.');
-    this.link = l; this.me = { ...this.blank(), id: l.id, t: Date.now(), rider: this.g.look }; l.onChange = () => this.change(); l.onLive = (id, v) => { if (id === this.mate?.id) this.rival?.hear(v); }; l.onLost = () => { if (this.link !== l) return; this.drop(); this.paint('The connection dropped. Leave and try again.'); };
+    const n = ++this.opening; this.on = true; document.body.classList.add('duo'); this.lobby(); this.paint('Connecting'); const slow = setTimeout(() => n === this.opening && !this.link && !this.pairing && this.paint('Still connecting'), 4000);
+    const how = route(), l = how === 'direct' ? Pairing.kept ?? await this.pair() : await openLink('powder-duo'); clearTimeout(slow); if (n !== this.opening) return l?.leave();
+    if (!l) return how === 'direct' ? undefined : this.paint(how === 'none' ? 'This browser can’t connect two players. Open the game’s https link in Safari or Chrome.' : 'Can’t connect for a race. On both iPads, sign in to the same Claude account in the browser, open the game’s link and try again.');
+    this.link = l; this.me = { ...this.blank(), id: l.id, t: Date.now(), rider: this.g.look }; l.onChange = () => this.change(); l.onLive = (id, v) => { if (id === this.mate?.id) this.rival?.hear(v); }; l.onLost = () => { if (this.link !== l) return; const n = this.mate && this.name; this.drop(); if (n && this.g.screen === 'ride') this.g.toast({ text: `${n} left the race`, tone: 'bad' }); if (this.g.screen === 'done') this.verdict(); else if (this.g.screen === 'plan') this.lobby(); this.paint('The connection dropped. Leave, then tap Race together again.'); };
     this.tell(this.me); this.change();
   }
-  leave() { this.opening++; this.drop(); this.on = this.racing = false; this.cur = null; this.started = 0; document.body.classList.remove('duo'); this.g.ownMood(); this.g.toTitle(); }
+  private pairing: Pairing | null = null;
+  /** The pairing screen is up, so the mountain behind it can rest while the camera works. */
+  get scanning() { return !!this.pairing; }
+  private async pair() {
+    const v = $<HTMLVideoElement>('eye'), p = this.pairing = new Pairing({ code: $<HTMLCanvasElement>('myCode'), video: v, say: (s) => { $('pairing').dataset.step = s; this.paint(STEPS[s]); } }); document.body.classList.add('pairing');
+    const l = await p.start(); if (this.pairing === p) { this.pairing = null; document.body.classList.remove('pairing'); if (l) this.g.sound.cheer(); } return l;
+  }
+  leave() { this.opening++; this.pairing?.stop(); this.drop(); this.on = this.racing = false; this.cur = null; this.started = 0; document.body.classList.remove('duo'); this.g.ownMood(); this.g.toTitle(); }
   private drop() { this.link?.leave(); this.link = null; this.mate = null; this.clearRival(); }
   /** Back to the meeting place between races. */
   lobby() { if (this.on) { this.racing = false; if (this.link) this.tell({ drawing: false }); this.clearRival(); this.g.toLobby(); this.paint(); } }
@@ -84,7 +96,7 @@ export class Duo {
   get lane() { return this.racing ? (this.first ? -1.5 : 1.5) : 0; }
 
   finish(pts: number, hoops: number) { if (!this.racing || !this.cur) return; this.tell({ done: { id: this.cur.id, time: Math.round(this.clock * 100) / 100, pts: Math.round(pts), hoops } }); this.verdict(); }
-  again() { if (!this.cur) return; if (!this.mate) return this.lobby(); this.tell({ again: this.cur.id }); this.verdict(); this.change(); }
+  again() { if (!this.cur) return; if (!this.link) return void this.open(); if (!this.mate) return this.lobby(); this.tell({ again: this.cur.id }); this.verdict(); this.change(); }
   /** First one down wins the race. Points get their own crown. */
   private verdict() {
     const a = this.me.done, m = this.mate, b = m?.done && m.done.id === a?.id ? m.done : null, box = $('versus'); if (!a || !this.cur) return; const key = JSON.stringify([a, b, m?.id, m?.again, this.me.again]); if (key === this.shown && box.childElementCount) return; this.shown = key; const h = document.createElement('h3'), p = document.createElement('p'), you = CREW[this.me.rider].name;

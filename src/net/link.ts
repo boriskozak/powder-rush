@@ -1,3 +1,5 @@
+import { canDirect } from './direct';
+
 /** Two screens talking. Everyone keeps one small object the others can read (`set`), plus a fast stream of positions (`send`).
  *  Nothing here is trusted: whoever reads it checks every value. */
 export type Bag = Record<string, unknown>;
@@ -30,4 +32,6 @@ function tabLink(name: string): Link {
   ch.onmessage = ({ data: d }) => { if (d.hi) post({ bag }); if (d.bye) { all.delete(d.id); link.onChange(); } if (d.bag) { all.set(d.id, { id: d.id, bag: d.bag }); link.onChange(); } if (d.live) link.onLive(d.id, d.live); };
   addEventListener('pagehide', () => post({ bye: 1 })); post({ hi: 1 }); return link;
 }
-export const openLink = (name: string): Promise<Link | null> => new URLSearchParams(location.search).get('link') === 'tabs' ? Promise.resolve(tabLink(name)) : roomLink().catch(() => null);
+/** How this page can reach another screen: tabs (testing), the host's live room, straight to the other device, or not at all. */
+export const route = (): 'tabs' | 'room' | 'direct' | 'none' => (new URLSearchParams(location.search).get('link') === 'tabs' ? 'tabs' : claude() ? 'room' : canDirect() ? 'direct' : 'none');
+export const openLink = (name: string): Promise<Link | null> => { const r = route(); return r === 'tabs' ? Promise.resolve(tabLink(name)) : r === 'room' ? roomLink().catch(() => null) : Promise.resolve(null); };

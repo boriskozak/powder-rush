@@ -122,7 +122,7 @@ export class Game {
     if (gdt > 0) { this.animate(gdt); this.snow(gdt); this.hoops.update(gdt); this.spray.update(gdt); }
     this.duo.frame(dt); if (!paused) this.drone.update(dt, this.phys, this.route, this.s); this.sound.ride(this.phys.speed, this.phys.edge, this.phys.skid, this.phys.grounded, live || this.screen === 'done');
     this.sound.music?.energy(live ? this.score.combo / 12 : 0); this.sound.music?.hang(live && !!this.phys.super && this.phys.super.u < .86);
-    if (render && this.screen !== 'load') this.draw();
+    if (render && this.screen !== 'load' && !this.duo.scanning) this.draw();
   }
 
   private ride(dt: number) {
