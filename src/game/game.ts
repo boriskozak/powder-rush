@@ -45,7 +45,7 @@ export class Game {
     this.post = new Post(this.renderer, this.q); this.drone = new Drone(w.field); this.phys = new RiderPhysics(w.field, w.forest); this.tracks = new Tracks(w.terrain, this.q.trackSize); this.spray = new Spray(this.q.spray); this.flakes = new Flakes(this.q.detail ? 2600 : 900);
     this.holder.add(this.pivot); w.scene.add(this.holder, this.ribbon.mesh, this.hoops.group, this.spray.mesh, this.flakes.points); this.ribbon.mesh.visible = false;
     this.planner = new Planner(this.renderer.domElement, this.drone, w.field); this.planner.onChange = () => this.planChanged();
-    this.mood = clamp(+(store.get('light') ?? 0) || 0, 0, MOODS.length - 1); this.mount(this.rig); if (this.mood) w.setMood(MOODS[this.mood]);
+    this.mood = Math.round(clamp(+(store.get('light') ?? 0) || 0, 0, MOODS.length - 1)); this.mount(this.rig); if (this.mood) w.setMood(MOODS[this.mood]);
     this.duo = new Duo(this); this.wire(); this.resize(); addEventListener('resize', () => this.resize()); step(.94, 'Waxing seven boards'); await this.warm(); step(1, 'Ready'); this.gate();
     this.renderer.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); $('loadmsg').textContent = 'The graphics chip reset. Reload the page to ride again.'; this.show('load'); this.lost = true; });
     let last = performance.now(); const loop = (now: number) => { if (this.lost) return; requestAnimationFrame(loop); if (this.manualClock) return; const raw = (now - last) / 1000; last = now; this.duo.tick(raw); this.adapt((now - this.lastRaw) / 1000); this.lastRaw = now; this.frame(this.pacer.step(raw)); }; requestAnimationFrame(loop);
