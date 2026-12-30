@@ -4,7 +4,7 @@ import { clamp } from './math';
 /** Merges keyboard, gamepad and on-screen controls into one set of board inputs. */
 export class Input {
   private keys = new Set<string>(); private stick = { x: 0, y: 0 }; private btn = { jump: false, grab: false };
-  onPress: (code: string) => void = () => {}; usedTouch = false; private padPrev = false; private padY = false;
+  onPress: (code: string) => void = () => {}; usedTouch = false; private padPrev = false; private padY = false; private resetTouch: () => void = () => {};
   constructor(pad: HTMLElement, knob: HTMLElement, zone: HTMLElement, jump: HTMLElement, grab: HTMLElement) {
     addEventListener('keydown', (e) => { if (e.metaKey || e.ctrlKey || e.altKey) return; if (/^(Arrow|Space)/.test(e.code) && !(e.target as HTMLElement).closest?.('button')) e.preventDefault(); if (!e.repeat) { this.keys.add(e.code); this.onPress(e.code); } });
     addEventListener('keyup', (e) => this.keys.delete(e.code)); addEventListener('blur', () => this.release());
@@ -14,8 +14,9 @@ export class Input {
     const end = (e: PointerEvent) => { if (e.pointerId !== id) return; id = -1; this.stick = { x: 0, y: 0 }; knob.style.transform = ''; pad.classList.remove('on'); };
     zone.addEventListener('pointerup', end); zone.addEventListener('pointercancel', end);
     for (const [el, k] of [[jump, 'jump'], [grab, 'grab']] as const) { el.addEventListener('pointerdown', (e) => { e.preventDefault(); el.setPointerCapture(e.pointerId); this.btn[k] = true; el.classList.add('on'); }); const up = () => { this.btn[k] = false; el.classList.remove('on'); }; el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); el.addEventListener('contextmenu', (e) => e.preventDefault()); }
+    this.resetTouch = () => { id = -1; knob.style.transform = ''; pad.classList.remove('on'); jump.classList.remove('on'); grab.classList.remove('on'); };
   }
-  release() { this.keys.clear(); this.stick = { x: 0, y: 0 }; this.btn = { jump: false, grab: false }; }
+  release() { this.keys.clear(); this.stick = { x: 0, y: 0 }; this.btn = { jump: false, grab: false }; this.resetTouch(); }
   read(): Controls {
     const k = (...c: string[]) => c.some((q) => this.keys.has(q)), c: Controls = { x: +k('KeyD', 'ArrowRight') - +k('KeyA', 'ArrowLeft') + this.stick.x, y: +k('KeyW', 'ArrowUp') - +k('KeyS', 'ArrowDown') + this.stick.y, jump: k('Space') || this.btn.jump, grab: k('KeyE', 'ShiftLeft', 'ShiftRight') || this.btn.grab };
     const p = navigator.getGamepads?.().find((q) => q?.connected && q.mapping === 'standard');
