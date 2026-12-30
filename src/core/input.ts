@@ -20,7 +20,7 @@ export class Input {
   read(): Controls {
     const k = (...c: string[]) => c.some((q) => this.keys.has(q)), c: Controls = { x: +k('KeyD', 'ArrowRight') - +k('KeyA', 'ArrowLeft') + this.stick.x, y: +k('KeyW', 'ArrowUp') - +k('KeyS', 'ArrowDown') + this.stick.y, jump: k('Space') || this.btn.jump, grab: k('KeyE', 'ShiftLeft', 'ShiftRight') || this.btn.grab };
     const p = navigator.getGamepads?.().find((q) => q?.connected && q.mapping === 'standard');
-    if (p) { const d = (v: number) => (Math.abs(v) < .14 ? 0 : v); c.x += d(p.axes[0]); c.y += p.buttons[7].value - p.buttons[6].value - (Math.abs(p.axes[1]) > .5 ? p.axes[1] : 0); c.jump ||= p.buttons[0].pressed; c.grab ||= p.buttons[2].pressed || p.buttons[1].pressed; const y = p.buttons[3].pressed; if (y && !this.padY) this.onPress('KeyF'); this.padY = y; const s = p.buttons[9].pressed; if (s && !this.padPrev) this.onPress('Escape'); this.padPrev = s; }
+    if (p) { const d = (v = 0) => (Math.abs(v) < .14 ? 0 : v), ax = (i: number) => p.axes[i] ?? 0, bt = (i: number) => p.buttons[i] ?? { pressed: false, value: 0 }; c.x += d(ax(0)); c.y += bt(7).value - bt(6).value - (Math.abs(ax(1)) > .5 ? ax(1) : 0); c.jump ||= bt(0).pressed; c.grab ||= bt(2).pressed || bt(1).pressed; const y = bt(3).pressed; if (y && !this.padY) this.onPress('KeyF'); this.padY = y; const s = bt(9).pressed; if (s && !this.padPrev) this.onPress('Escape'); this.padPrev = s; }
     c.x = clamp(c.x, -1, 1); c.y = clamp(c.y, -1, 1); return c;
   }
 }
