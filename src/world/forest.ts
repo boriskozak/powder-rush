@@ -186,12 +186,15 @@ export class Forest {
       fragmentShader: /* glsl */`
         precision highp float; uniform sampler2D tA, tN; varying vec2 vUv; varying vec3 vP, vC; varying float vRot, vPx; ${ATMOS_GLSL}
         void main(){
-          vec4 t = texture2D(tA, vUv); float a = t.a * (1.0 + clamp(vPx / 420.0, 0.0, 1.3)); if (a < 0.42) discard;
+          vec4 t = texture2D(tA, vUv, -0.9); float a = t.a * (1.0 + clamp(vPx / 800.0, 0.0, 0.8)); if (a < 0.42) discard;
           t.rgb /= max(t.a, 0.05); vec4 nt = texture2D(tN, vUv); vec3 alb = t.rgb * t.rgb, n = nt.xyz / max(nt.a, 0.05) * 2.0 - 1.0; float c = cos(vRot), s = sin(vRot); n = normalize(vec3(c * n.x + s * n.z, n.y, -s * n.x + c * n.z));
           vec2 uv = (vC.xz - vec2(-1200.0, 0.0)) / vec2(2400.0, 3200.0); float ridge = texture2D(uSunMap, uv).r;
           float l = clamp(dot(n, uSunDir) * 0.72 + 0.28, 0.0, 1.0), thru = pow(max(dot(normalize(vP - uCam), uSunDir), 0.0), 3.0);
           vec3 amb = mix(uSunCol * 0.05 + uHorizon * 0.30, mix(uHorizon, uZenith, 0.55), n.y * 0.5 + 0.5);
-          vec3 col = alb * (uSunCol * 0.3183 * (l * l * 1.05 + thru * 0.35) * ridge + amb * 0.92);
+          // far trees: dark needles low down, snow on the tops of the branches, so a stand reads as trees and not as gray cones
+          float hgt = clamp((vP.y - vC.y) / 11.0, 0.0, 1.0), lum = alb.g, snowOn = smoothstep(0.33, 0.62, lum + (n.y - 0.55) * 0.14);
+          alb = mix(vec3(0.030, 0.052, 0.036) + alb * 0.16, vec3(0.80, 0.86, 0.92) * (0.55 + lum), snowOn); amb *= mix(0.42, 0.85, hgt);
+          vec3 col = alb * (uSunCol * mix(vec3(1.0), vec3(1.05, 1.16, 1.28), snowOn) * 0.3183 * (pow(l, 1.5) * 1.5 + thru * 0.35) * ridge + amb);
           gl_FragColor = vec4(applyAir(col, vP), clamp((a - 0.42) * 3.0 + 0.4, 0.0, 1.0));
         }`,
     });
@@ -224,7 +227,7 @@ export class Forest {
     const m = new THREE.ShaderMaterial({
       transparent: true, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.MinEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
       vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * viewMatrix * instanceMatrix * vec4(position, 1.0); }',
-      fragmentShader: `varying vec2 vUv; void main(){ float t = vUv.y, w = 0.46 * pow(1.0 - t, 0.85) * smoothstep(0.0, 0.07, t) + 0.02; float a = 1.0 - smoothstep(w * 0.45, w + 0.06, abs(vUv.x - 0.5)); a *= 1.0 - smoothstep(0.75, 1.0, t); gl_FragColor = vec4(1.0, 1.0 - a * 0.92, 1.0, 1.0); }`,
+      fragmentShader: `varying vec2 vUv; void main(){ float t = vUv.y, w = 0.46 * pow(1.0 - t, 0.80) * smoothstep(-0.02, 0.05, t) * (1.0 + 0.13 * sin(t * 40.0) * (1.0 - t)) + 0.01; float a = 1.0 - smoothstep(w * 0.45, w + 0.06, abs(vUv.x - 0.5)); a *= 1.0 - smoothstep(0.75, 1.0, t); gl_FragColor = vec4(1.0, 1.0 - a * 0.92, 1.0, 1.0); }`,
     });
     this.splat = new THREE.InstancedMesh(g, m, this.trees.length); this.splat.frustumCulled = false;
     this.splatCam.position.set(0, 5, 0); this.splatCam.rotation.set(-Math.PI / 2, 0, 0); this.splatCam.scale.set(1, 1, 1); this.splatCam.updateMatrixWorld();
@@ -236,8 +239,8 @@ export class Forest {
     for (const t of this.trees) {
       if (t.cut) continue;
       let len = t.h / tan; const g = (this.field.height(t.x + dx * 12, t.z + dz * 12) - t.y) / 12;
-      len = Math.min(70, t.h / Math.max(.12, tan + g)); const w = 5.4 * t.scale;
-      X.set(-dz * w, 0, dx * w); Y.set(dx * len, 0, dz * len); M.makeBasis(X, Y, Z).setPosition(t.x + dx * len / 2, 0, t.z + dz * len / 2); this.splat.setMatrixAt(c++, M);
+      len = Math.min(70, t.h / Math.max(.12, tan + g)); const w = 6.2 * t.scale, back = 1.3 * t.scale; len += back;
+      X.set(-dz * w, 0, dx * w); Y.set(dx * len, 0, dz * len); M.makeBasis(X, Y, Z).setPosition(t.x + dx * (len / 2 - back), 0, t.z + dz * (len / 2 - back)); this.splat.setMatrixAt(c++, M);
     }
     this.splat.count = c; this.splat.instanceMatrix.needsUpdate = true;
     // map (x, z) straight to clip space so texture v grows with +z

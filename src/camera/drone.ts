@@ -57,6 +57,6 @@ export class Drone {
     // Detail follows whatever the shot is about.
     const gap = Math.max(0, this.cam.position.y - this.field.height(this.cam.position.x, this.cam.position.z));
     if (gap > 90) { this.focus.copy(this.look); this.focus.y = this.field.height(this.look.x, this.look.z); this.cell = gap > 320 ? 2 : 1; this.shadow = 200; }
-    else { const f = this.cam.getWorldDirection(V()).setY(0).normalize(); this.focus.copy(this.cam.position).addScaledVector(f, 30); this.focus.y = this.field.height(this.focus.x, this.focus.z); this.cell = .5; this.shadow = 62; }
+    else { const f = this.cam.getWorldDirection(V()).setY(0).normalize(); this.focus.copy(this.cam.position).addScaledVector(f, 24); this.focus.y = this.field.height(this.focus.x, this.focus.z); this.cell = .5; this.shadow = 42; }
   }
 }

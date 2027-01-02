@@ -49,7 +49,7 @@ export class Terrain {
       uPlayH: { value: field.playTex }, uVistaH: { value: field.vistaTex }, uClip: { value: new THREE.Vector2() }, uHalf: { value: this.N / 2 },
       tNormal: { value: maps.normal }, tMask: { value: maps.mask }, tVistaN: { value: maps.vistaNormal },
       tSnow: { value: maps.snow }, tWind: { value: maps.wind }, tRock: { value: maps.rock }, uNoise: U.uNoise,
-      tTrack: { value: null }, uTrack: { value: new THREE.Vector3(0, 0, 1) }, uTrackTexel: { value: 1 / q.trackSize },
+      tTrack: { value: null }, uTrack: { value: new THREE.Vector3(0, 0, 1) }, uTrackTexel: { value: 1 / q.trackSize }, uFeet: { value: [new THREE.Vector4(0, -9999, 0, 0), new THREE.Vector4(0, -9999, 0, 0)] },
     };
     this.material = this.makeMaterial(q);
     this.full = this.grid(-1, -1);
@@ -108,7 +108,7 @@ export class Terrain {
         .replace('#include <defaultnormal_vertex>', 'vec3 transformedNormal = (viewMatrix * vec4(objectNormal, 0.0)).xyz;');
       s.fragmentShader = s.fragmentShader
         .replace('#include <common>', `#include <common>\n#define DETAIL ${q.detail}\nvarying vec3 vLandN;
-          uniform sampler2D tNormal, tMask, tVistaN, tSnow, tWind, tRock, uNoise, tTrack; uniform vec3 uTrack; uniform float uTrackTexel;
+          uniform sampler2D tNormal, tMask, tVistaN, tSnow, tWind, tRock, uNoise, tTrack; uniform vec3 uTrack; uniform vec4 uFeet[2]; uniform float uTrackTexel;
           float gRock, gAO, gDist, gPack; vec3 gN;
           vec3 h33(vec3 p){ p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.xxy + p.yxx) * p.zyx); }`)
         .replace('#include <map_fragment>', /* glsl */`
@@ -132,8 +132,9 @@ export class Terrain {
           float exposed = smoothstep(0.42, 0.62, n1.r + (mk.g - 0.5) * 0.5);
           mat2 wr = mat2(0.86, 0.51, -0.51, 0.86); vec2 wp = wr * P.xz;
           vec2 dW = vec2(0.0), dS = vec2(0.0);
-          if (w2 > 0.0) { dW = (texture2D(tWind, wp / 19.0).xy - 0.5) * w2 * (0.45 + 1.05 * exposed); dS = (texture2D(tSnow, P.xz / 7.3).xy - 0.5) * w2 * 0.62; }
+          if (w2 > 0.0) { dW = (texture2D(tWind, wp / 19.0).xy - 0.5) * w2 * (0.45 + 1.05 * exposed) * 1.5; dS = (texture2D(tSnow, P.xz / 7.3).xy - 0.5) * w2 * 0.62; }
           if (w3 > 0.0) dW += (texture2D(tWind, wp / 83.0).xy - 0.5) * w3 * (0.42 + 0.75 * exposed);
+          if (w3 > 0.0 && gDist > 20.0 && gDist < 3200.0) dW += (texture2D(tWind, wp / 290.0 + 0.37).xy - 0.5) * smoothstep(20.0, 90.0, gDist) * (1.0 - smoothstep(1500.0, 3200.0, gDist)) * 0.55;
           dW = dW * wr;
           #if DETAIL > 0
             if (w1 > 0.0) dS += (texture2D(tSnow, P.xz / 1.35).xy - 0.5) * w1 * 1.05;
@@ -194,11 +195,20 @@ export class Terrain {
           reflectedLight.directDiffuse += gSunLit * RECIPROCAL_PI * max(wrap, 0.0) * vec3(0.24, 0.33, 0.46) * snowy;
           float back = pow(max(dot(-V, uSunDir), 0.0), 4.0) * pow(1.0 - max(dot(gN, V), 0.0), 2.0);
           reflectedLight.directSpecular += gSunLit * back * 0.16 * snowy;
+          // soft contact shade under each rider, so nobody floats: a tight dark line along the board and a wide faint pool under the body
+          for (int i = 0; i < 2; i++) { vec3 o = P - uFeet[i].xyz; if (dot(o.xz, o.xz) < 9.0) { float s = sin(uFeet[i].w), c = cos(uFeet[i].w); vec2 q = vec2(o.x * c - o.z * s, o.x * s + o.z * c); q.y = max(abs(q.y) - 0.62, 0.0); float up = max(-o.y, 0.0), wide = 0.20 + up * 0.55, occ = exp(-dot(q, q) / (wide * wide)) * 0.82 / (1.0 + up * 2.6); float body = exp(-dot(q, q) / 0.85) * 0.30 / (1.0 + up); occ = max(occ, body) * snowy;
+            reflectedLight.indirectDiffuse *= 1.0 - occ * vec3(0.62, 0.55, 0.42); reflectedLight.directDiffuse *= 1.0 - occ * 0.85; } }
+          // deeper, bluer shade and cleaner, whiter sun: the gap between the two is what gives snow its shape
+          reflectedLight.indirectDiffuse *= mix(vec3(1.0), vec3(0.575, 0.70, 0.875), snowy); reflectedLight.directDiffuse *= 1.0 + vec3(0.34, 0.42, 0.50) * snowy;
           // crystal glints: one random facet per grain, grain size follows distance so they never shimmer into noise
           if (gDist < 130.0) { float grain = 0.011 * exp2(floor(log2(max(gDist / 3.2, 1.0)))); vec2 gc = P.xz / grain; vec3 rnd = h33(vec3(floor(gc), grain * 9173.0));
           vec3 facet = normalize(gN + (rnd - 0.5) * 1.5); vec3 hv = normalize(V + uSunDir);
           float spark = smoothstep(0.9965, 0.9998, dot(facet, hv)) * smoothstep(0.5, 0.1, length(fract(gc) - 0.5)) * step(0.62, rnd.z);
-          reflectedLight.directSpecular += gSunLit * spark * 5.5 * snowy * (1.0 - smoothstep(40.0, 130.0, gDist)); }
+          reflectedLight.directSpecular += gSunLit * spark * 5.5 * snowy * (1.0 - smoothstep(40.0, 130.0, gDist));
+          // a second, finer layer that only lights up in the strip of snow toward the sun
+          float path = max(dot(-V, uSunDir), 0.0); path *= path; if (path > 0.03 && gDist < 90.0) { float g2 = 0.0072 * exp2(floor(log2(max(gDist / 2.2, 1.0)))); gc = P.xz / g2 + 37.0; rnd = h33(vec3(floor(gc), g2 * 9173.0 + 1.0)); facet = normalize(gN + (rnd - 0.5) * 1.6);
+            spark = smoothstep(0.9955, 0.9995, dot(facet, hv)) * smoothstep(0.55, 0.05, length(fract(gc) - 0.3 - 0.4 * rnd.xy)) * step(0.55, rnd.z);
+            reflectedLight.directSpecular += gSunLit * mix(vec3(1.0), 0.55 + 0.9 * rnd.zxy, 0.35) * spark * 9.0 * smoothstep(0.03, 0.3, path) * snowy * (1.0 - smoothstep(30.0, 90.0, gDist)); } }
           { vec3 air = gSunLit * (0.10 + 0.16 * pow(max(dot(-V, uSunDir), 0.0), 3.0)) + mix(uHorizon, uZenith, 0.35) * 0.55; float k = drift * 0.38; reflectedLight.directDiffuse *= 1.0 - k; reflectedLight.indirectDiffuse = mix(reflectedLight.indirectDiffuse, air, k); }`);
     }, 'terrain' + q.detail, q.tier !== 'ultra');
   }
@@ -206,11 +216,16 @@ export class Terrain {
 
 /** Ray-marches the sun across the height maps once per mood: crisp ridge shadows for the entire range, for free afterwards. */
 export class SunBaker {
-  readonly play: THREE.WebGLRenderTarget; readonly vista: THREE.WebGLRenderTarget;
+  readonly play: THREE.WebGLRenderTarget; readonly vista: THREE.WebGLRenderTarget; private fine?: THREE.WebGLRenderTarget; private copy?: THREE.ShaderMaterial;
   private scene = new THREE.Scene(); private cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); private quad: THREE.Mesh; private mat: THREE.ShaderMaterial;
-  constructor(private renderer: THREE.WebGLRenderer, field: Heightfield, low: boolean) {
+  constructor(private renderer: THREE.WebGLRenderer, field: Heightfield, low: boolean, lowest: boolean) {
     const rt = (w: number, h: number) => new THREE.WebGLRenderTarget(w, h, { depthBuffer: false, generateMipmaps: false });
     this.play = low ? rt(960, 1280) : rt(1920, 2560); this.vista = rt(1024, 1024);
+    if (!lowest) {
+      // ridges stay cheap to trace, then every tree's shadow is stamped on top at twice the detail, with mipmaps so far stands read as soft blue shade instead of broken dashes
+      this.fine = new THREE.WebGLRenderTarget(1920, 2560, { depthBuffer: false, generateMipmaps: true, format: THREE.RGFormat, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter }); this.fine.texture.anisotropy = low ? 1 : 4;
+      this.copy = new THREE.ShaderMaterial({ uniforms: { t: { value: this.play.texture } }, vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: 'varying vec2 vUv; uniform sampler2D t; void main(){ gl_FragColor = vec4(texture2D(t, vUv).r, 1.0, 1.0, 1.0); }', depthTest: false, depthWrite: false });
+    }
     this.mat = new THREE.ShaderMaterial({
       uniforms: { uPlayH: { value: field.playTex }, uVistaH: { value: field.vistaTex }, uSunDir: U.uSunDir, uRect: { value: new THREE.Vector4() }, uSteps: { value: 1 } },
       vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
@@ -237,9 +252,11 @@ export class SunBaker {
   }
   bake(treeShadows: (r: THREE.WebGLRenderer) => void) {
     const r = this.renderer, prev = r.autoClear; r.autoClear = false;
-    this.mat.uniforms.uRect.value.set(-1200, 0, 2400, 3200); this.mat.uniforms.uSteps.value = 1; r.setRenderTarget(this.play); r.render(this.scene, this.cam); treeShadows(r);
+    this.mat.uniforms.uRect.value.set(-1200, 0, 2400, 3200); this.mat.uniforms.uSteps.value = 1; r.setRenderTarget(this.play); r.render(this.scene, this.cam);
+    if (this.fine) { this.quad.material = this.copy!; r.setRenderTarget(this.fine); r.render(this.scene, this.cam); this.quad.material = this.mat; }
+    treeShadows(r);
     this.mat.uniforms.uRect.value.set(VISTA.x0, VISTA.z0, 16000, 16000); this.mat.uniforms.uSteps.value = 8; r.setRenderTarget(this.vista); r.render(this.scene, this.cam);
     r.setRenderTarget(null); r.autoClear = prev;
-    U.uSunMap.value = this.play.texture; U.uSunMapVista.value = this.vista.texture;
+    U.uSunMap.value = (this.fine ?? this.play).texture; U.uSunMapVista.value = this.vista.texture;
   }
 }

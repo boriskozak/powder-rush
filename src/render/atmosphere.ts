@@ -20,7 +20,7 @@ const empty = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
 export const U = {
   uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: { value: new THREE.Vector3(1, 1, 1) },
   uZenith: { value: new THREE.Vector3() }, uHorizon: { value: new THREE.Vector3() }, uGlow: { value: new THREE.Vector3() },
-  uHaze: { value: 1 }, uTime: { value: 0 }, uInvView: { value: new THREE.Matrix4() }, uCam: { value: new THREE.Vector3() },
+  uHaze: { value: 1 }, uTime: { value: 0 }, uInvView: { value: new THREE.Matrix4() }, uCam: { value: new THREE.Vector3() }, uLow: { value: new THREE.Vector2() }, // how thick the air is at the camera's own height: the whole range, then the valley sheet
   uSunMap: { value: empty as THREE.Texture }, uSunMapVista: { value: empty as THREE.Texture },
   uNear: { value: new THREE.Vector4(0, 0, 0, 90) }, // near-shadow centre xyz, radius
   uNoise: { value: empty as THREE.Texture }, uCloud: { value: .5 }, uSkyNoise: { value: empty as THREE.Texture }, uAmb: { value: 1 }, uClear: { value: 3 },
@@ -28,7 +28,7 @@ export const U = {
 export type AtmosUniforms = typeof U;
 
 export const ATMOS_GLSL = /* glsl */`
-uniform vec3 uSunDir, uSunCol, uZenith, uHorizon, uGlow, uCam; uniform float uHaze, uTime; uniform vec4 uNear;
+uniform vec3 uSunDir, uSunCol, uZenith, uHorizon, uGlow, uCam; uniform vec2 uLow; uniform float uHaze, uTime; uniform vec4 uNear;
 uniform sampler2D uSunMap, uSunMapVista;
 vec3 skyBase(vec3 d){
   float y = max(d.y, 0.0), mu = max(dot(d, uSunDir), 0.0);
@@ -44,9 +44,11 @@ vec3 skyBase(vec3 d){
 /** Aerial perspective: thicker low in the valleys, blue in shadow, warm toward the sun. */
 vec3 applyAir(vec3 col, vec3 wp){
   vec3 r = wp - uCam; float dist = length(r); vec3 d = r / max(dist, 1e-3);
-  float b = 0.00165, y0 = max(uCam.y, -900.0), dy = r.y;
+  float b = 0.00165, dy = r.y;
   float k = abs(dy) < 1.0 ? 1.0 : (1.0 - exp(-clamp(b * dy, -6.0, 6.0))) / (b * dy);
-  float od = 0.00016 * uHaze * exp(-b * y0) * k * dist + dist * 0.000030 * uHaze;
+  float od = uLow.x * k * dist + dist * 0.000030 * uHaze;
+  // valley haze: a second, thinner sheet of air that lies low, so far ridges separate into layers
+  if (dist > 250.0) { float q = 0.0075 * dy; od += uLow.y * (abs(dy) < 1.0 ? 1.0 : (1.0 - exp(-clamp(q, -7.0, 7.0))) / q) * (dist - 250.0); }
   vec3 ext = exp(-od * vec3(0.80, 1.0, 1.32));
   vec3 inscatter = skyBase(normalize(vec3(d.x, max(d.y, 0.0) * 0.6 + 0.035, d.z)));
   return col * ext + inscatter * (1.0 - ext);
